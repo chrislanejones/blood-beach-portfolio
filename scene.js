@@ -521,7 +521,7 @@ uniform float uT;vec3 fl(vec2 p){float k=p.x/1.1;return vec3(p.x,p.y-k*k*.10,k*.
   for(const z of[-.165,.165])add(G,new RoundedBoxGeometry(.60,.03,.045,3,.012),lid,0,.345,z);for(const x of[-.275,.275])add(G,new RoundedBoxGeometry(.045,.03,.37,3,.012),lid,x,.345,0);
   const L=add(G,new RoundedBoxGeometry(.61,.075,.39,4,.03),lid,0,.50,-.235);L.rotation.x=-1.18;add(G,new T.BoxGeometry(.10,.05,.012),stl,0,.29,.187);
   for(const x of[-.302,.302]){const h=add(G,new T.TorusGeometry(.055,.010,8,20,Math.PI),stl,x,.22,0);h.rotation.set(0,Math.PI/2,Math.PI)}
-  const ice=phys({color:0xdfe6ea,roughness:.08,clearcoat:1,transparent:true,opacity:.78}),ig=new RoundedBoxGeometry(.045,.045,.045,2,.008);
+  const ice=phys({color:0xdfe6ea,roughness:.08,clearcoat:1,transparent:true,opacity:.78}),ig=new T.BoxGeometry(.043,.043,.043);
   const cubes=new T.InstancedMesh(ig,ice,70),cube=new T.Object3D();
   for(let i=0;i<cubes.count;i++){
     cube.position.set((rnd()-.5)*.49,.275+rnd()*.045,(rnd()-.5)*.27);
@@ -531,7 +531,8 @@ uniform float uT;vec3 fl(vec2 p){float k=p.x/1.1;return vec3(p.x,p.y-k*k*.10,k*.
   cubes.receiveShadow=true;G.add(cubes);
   const lab=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;return t};
   const lt=lab(512,160,g=>{g.fillStyle='#f0e2c8';g.fillRect(0,0,512,160);g.fillStyle='#a3120f';g.fillRect(0,0,512,18);g.fillRect(0,142,512,18);g.font='900 78px "Big Shoulders Display",Impact,sans-serif';g.textAlign='center';for(const x of[128,384]){g.fillStyle='#a3120f';g.fillText('RED TIDE',x,98);g.font='800 24px "Big Shoulders Display",Impact,sans-serif';g.fillStyle='#2a1416';g.fillText('DUSK LAGER',x,130);g.font='900 78px "Big Shoulders Display",Impact,sans-serif'}});
-  const bg=new T.LatheGeometry([[0,0],[.030,0],[.034,.008],[.034,.128],[.030,.150],[.015,.186],[.013,.228],[.0155,.231],[.0155,.243],[.010,.243]].map(a=>new T.Vector2(...a)),32),bt=phys({color:0x4a1a07,roughness:.07,clearcoat:1,emissive:0x2a0b02}),lg=new T.CylinderGeometry(.0346,.0346,.062,32,1,true),lm=std({map:lt,roughness:.6}),cap=new T.CylinderGeometry(.0165,.0172,.007,21),dg=new T.SphereGeometry(1,8,6),dm=phys({color:0xffe6d8,roughness:.05,transparent:true,opacity:.55});
+  const bg=new T.LatheGeometry([[0,0],[.030,0],[.034,.008],[.034,.128],[.030,.150],[.015,.186],[.013,.228],[.0155,.231],[.0155,.243],[.010,.243]].map(a=>new T.Vector2(...a)),32),bt=phys({color:0x4a1a07,roughness:.07,clearcoat:1,emissive:0x2a0b02}),lg=new T.CylinderGeometry(.0346,.0346,.062,32,1,true),lm=std({map:lt,roughness:.6}),cap=new T.CylinderGeometry(.0165,.0172,.007,21),dg=new T.IcosahedronGeometry(1,0),dm=phys({color:0xffe6d8,roughness:.05,transparent:true,opacity:.55});
+  dg.setAttribute('normal',dg.attributes.position.clone());   // round shading on a 20-sided drop
   const beer=(p,x,y,z,o={})=>{const b=new T.Group();b.position.set(x,y,z);b.rotation.set(o.rx||0,o.ry||0,o.rz||0);p.add(b);add(b,bg,bt);add(b,lg,lm,0,.075,0);if(!o.open)add(b,cap,stl,0,.246,0);const I=new T.InstancedMesh(dg,dm,46),M=new T.Matrix4();for(let i=0;i<46;i++){const a=rnd()*6.28,h=.012+rnd()*.125,k=.0008+rnd()*.0017;M.makeScale(k,k*1.3,k).setPosition(Math.cos(a)*.0349,h,Math.sin(a)*.0349);I.setMatrixAt(i,M)}b.add(I);return b};
   [[-.19,-.06,.10,.12],[-.08,.05,-.14,.05],[.04,-.07,.12,-.10],[.15,.05,-.08,.14],[.22,-.07,.16,-.16]].forEach(([x,z,a,b])=>beer(G,x,.175,z,{rx:a,rz:b,ry:rnd()*6}));
 
