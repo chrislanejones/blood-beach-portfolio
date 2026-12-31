@@ -14,8 +14,9 @@ const bands=Object.keys(BANDS).map((id,i)=>{
   return{lists:[...$(id).children],dir:i?1:-1,x:0};
 });
 let lastY=scrollY,vel=0,prev=performance.now();
-export function tick(now){
+export function tick(now,visible){
   const dt=Math.min(.05,(now-prev)/1000);prev=now;
+  if(!visible){lastY=scrollY;vel=0;return}
   const dy=scrollY-lastY;lastY=scrollY;vel+=(dy-vel)*.12;
   for(const b of bands){
     const w=b.lists[0].offsetWidth||1;

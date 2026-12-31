@@ -26,12 +26,6 @@ vec3 sky(vec3 d,float drift,float sharp){
   c=mix(c,c*vec3(.42,.26,.34),bar*.7);
   float disc=smoothstep(cos(.0262),cos(.0240),dot(d,uSun))*sharp;
   c+=vec3(11.,2.5,.45)*disc*(1.-bar*.6);
-  // headlands
-  float a=atan(d.x,-d.z);
-  float r1=.052*smoothstep(-.22,-.75,a)*(0.6+.7*vn(vec2(a*7.,1.))+.10*vn(vec2(a*40.,2.)));
-  float r2=.030*smoothstep(.30,.95,a)*(.55+.8*vn(vec2(a*6.,5.))+.12*vn(vec2(a*46.,3.)));
-  float land=smoothstep(.0014,-.0014,d.y-max(r1,r2));
-  c=mix(c,vec3(.17,.024,.026)+vec3(.35,.06,.02)*pow(mu,10.),land);
   return d.y<0.?mix(c,vec3(.11,.03,.028),smoothstep(0.,-.16,d.y)):c;
 }`;
 export const FULL=/*glsl*/`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;

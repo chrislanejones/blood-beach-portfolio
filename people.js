@@ -25,15 +25,18 @@ export function finer(g){
   h.setAttribute('position',new T.BufferAttribute(j(P,p,Float32Array),3));h.setAttribute('normal',new T.BufferAttribute(j(N,n,Int8Array),3,true));h.setAttribute('uv',new T.BufferAttribute(j(U,u,Uint16Array),2,true));h.setIndex(new T.BufferAttribute(out,1));return h}
 // The suits share the body mesh. Work in each posed torso's local frame
 // so the fabric, highlights and silhouette all follow the same contour.
-export function fitSunbather(g,reading){
+export function fitSunbather(g,reading,figure){
   const p=g.attributes.position,n=g.attributes.normal,changed=[];
   const offset=(x,y,z)=>{
     const along=reading?.76*(y-.18)+.65*(z-.409):z+.344;
     const depth=reading?-.65*(y-.18)+.76*(z-.409):y-.21;
     if(depth<-.085||depth>.065||Math.abs(along)>.12)return 0;
     const axial=along/(reading?.115:.09);
-    const cup=side=>Math.max(0,1-((x-side*.062)/.084)**2-axial**2)**2;
-    return (reading?.050:.017)*(cup(1)+cup(-1))*T.MathUtils.smoothstep(depth,-.085,-.034);
+    // The striped top draws inward at the center, with a shallow seam between the cups.
+    const center=reading?.057:.062;
+    const cup=side=>Math.max(0,1-((x-side*center)/.084)**2-axial**2)**2;
+    const seam=reading?.004*Math.max(0,1-(x/.018)**2-axial**2)**2:0;
+    return ((reading?.050:.017)*(cup(1)+cup(-1))-seam)*T.MathUtils.smoothstep(depth,-.085,-.034);
   };
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
@@ -41,9 +44,32 @@ export function fitSunbather(g,reading){
     const d=offset(x,y,z);
     // Pull in the stretched fold between the raised arm and ribs.
     const tuck=reading?0:.032*Math.max(0,1-((x+.17)/.082)**2-((y-.112)/.092)**2-((z+.397)/.079)**2)**2;
-    if(!d&&!tuck)continue;
+    // Let the striped fabric follow the hips, keeping the underside on the towel.
+    const hip=reading?Math.max(0,1-((Math.abs(x)-.072)/.125)**2-(z/.155)**2)**2:0;
+    const lift=hip*smooth(.035,.156,y);
+    if(!d&&!tuck&&!lift)continue;
     changed.push(i);
-    p.setXYZ(i,x+tuck,y+(reading?-.78:1)*d,z+(reading?.7:0)*d);
+    p.setXYZ(i,x+tuck+.085*x*lift,y+(reading?-.78:1)*d+.024*lift,z+(reading?.7:0)*d);
+  }
+  if(reading){
+    // Shape the smile in head coordinates so the cheeks follow the mouth.
+    const eyes=new T.Vector3(...figure.eye),head=new T.Quaternion(...figure.headQ);
+    const inverse=head.clone().invert(),point=new T.Vector3();
+    for(let i=0;i<p.count;i++){
+      if(p.getZ(i)<.55||p.getY(i)<.29)continue;
+      point.fromBufferAttribute(p,i).sub(eyes).applyQuaternion(inverse);
+      const {x,y,z}=point,side=Math.abs(x);
+      if(z<-.012||y>-.012||y<-.105||side>.065)continue;
+      const face=smooth(-.012,.020,z);
+      const corner=face*Math.max(0,1-((side-.025)/.025)**2-((y+.061)/.035)**2)**2;
+      const cheek=face*Math.max(0,1-((side-.035)/.029)**2-((y+.042)/.03)**2)**2;
+      if(!corner&&!cheek)continue;
+      point.x+=Math.sign(x)*.0036*corner;
+      point.y+=.009*corner+.002*cheek;
+      point.z+=.002*cheek-.001*corner;
+      point.applyQuaternion(head).add(eyes);
+      p.setXYZ(i,point.x,point.y,point.z);changed.push(i);
+    }
   }
   // Rebuild just the affected normals, preserving the original UV seam shading elsewhere.
   g.deleteAttribute('normal');
@@ -141,6 +167,26 @@ export function restHand(g,weights){
   }
 }
 
+// Fit the grip in the same frame as the paperback, before subdivision.
+export function holdBook(g,weights,{halfWidth,center,tilt}){
+  const p=g.attributes.position,n=g.attributes.normal;
+  const point=new T.Vector3(),axis=new T.Vector3(1,0,0),pivot=new T.Vector3(0,-.022,.012);
+  for(let i=0;i<p.count;i++){
+    const arm=weights.getY(i),z=p.getZ(i);
+    if(!arm||z<.425)continue;
+    // Ease out from the elbows to place the thumb pads just inside each edge.
+    point.fromBufferAttribute(p,i).sub(center).applyAxisAngle(axis,-tilt);
+    const bend=Math.atan2(Math.max(0,pivot.y-point.y),pivot.z-point.z);
+    const curl=.64*bend*(1-smooth(.05,.12,Math.abs(point.x)));
+    point.x+=arm*smooth(.425,.65,z)*(halfWidth-.069);
+    // Turn the lower fingers under the cover without moving the thumb or index finger.
+    point.sub(pivot).applyAxisAngle(axis,curl).add(pivot).applyAxisAngle(axis,tilt).add(center);
+    p.setXYZ(i,point.x,point.y,point.z);
+    point.fromBufferAttribute(n,i).applyAxisAngle(axis,curl);
+    n.setXYZ(i,point.x,point.y,point.z);
+  }
+}
+
 // Fold the underside into the hollow in the pillow, leaving the hairline fixed.
 export function layHair(g){
   const p=g.attributes.position;
@@ -206,13 +252,17 @@ export function looseHair(small){
   strands.castShadow=strands.receiveShadow=true;
   return strands;
 }
-// o: map, uT, chest [x,y,z], kick (feet sway), sand (grains near the towel), print (canvas texture across the back)
+// o: map, uT, chest [x,y,z], reader (feet sway and reflected page light), sand (grains near the towel), print (canvas texture across the back)
 export function skin(o){
   const m=new T.MeshPhysicalMaterial({map:o.map,roughness:.5,sheen:.3,sheenColor:new T.Color(.55,.2,.12),sheenRoughness:.55});
   m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uT:o.uT,uC:{value:new T.Vector3(...o.chest)},uPrint:{value:o.print||null}});
     s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float cav;uniform float uT;uniform vec3 uC;varying float vCav;varying vec3 vO,vNo;')
      .replace('#include <begin_vertex>',`vec3 transformed=position;vO=position;vNo=normal;vCav=cav;vec3 dc=position-uC;transformed+=normal*(.0042+.0042*sin(uT*1.55+uC.z*9.))*exp(-dot(dc,dc)*34.);
-     ${o.kick?'float kk=smoothstep(.16,.52,position.y)*smoothstep(-.12,-.35,position.z);transformed.x+=kk*.045*sin(uT*.9);transformed.z+=kk*.03*sin(uT*.9+1.2);':''}/*bend*/`);
+     ${o.reader?'float kk=smoothstep(.16,.52,position.y)*smoothstep(-.12,-.35,position.z);transformed.x+=kk*.045*sin(uT*.9);transformed.z+=kk*.03*sin(uT*.9+1.2);':''}
+     ${o.redTop?`// Lying back: ribs then stomach rise with each breath, and the raised knee sways.
+     float up=smoothstep(.07,.19,position.y)*smoothstep(.27,.17,abs(position.x)),rib=(position.z+.33)/.15,gut=(position.z+.12)/.14;
+     transformed.y+=up*(.013*exp(-rib*rib)*(.5+.5*sin(uT*1.55))+.017*exp(-gut*gut)*(.5+.5*sin(uT*1.55-.6)));
+     float knee=smoothstep(.14,.34,position.y)*smoothstep(.10,.28,position.z);transformed.x+=knee*(.020*sin(uT*.62)+.007*sin(uT*1.37+1.));`:''}/*bend*/`);
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+N3+'varying float vCav;varying vec3 vO,vNo;uniform sampler2D uPrint;float clothK,mot,fine,weft;')
      .replace('#include <map_fragment>',`#include <map_fragment>
       {vec3 a=diffuseColor.rgb;float q=a.g/max(a.r,.004);clothK=max(1.-smoothstep(.05,.13,q),smoothstep(.62,.74,q));
@@ -238,8 +288,11 @@ export function skin(o){
       #endif
       ${o.sand?`// Warm reflected light from the dry sand fills the sun-facing silhouettes.
       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.26,.145,.092)*mix(.55,1.,vNo.y*.5+.5)*vCav;`:''}
+      ${o.reader?`// Bounce off the open book under the reader's face.
+      float pageLight=smoothstep(.50,.64,vO.z)*smoothstep(.26,.4,vO.y);
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.76,.54,.41)*pageLight*vCav;`:''}
       reflectedLight.indirectDiffuse*=mix(.45,1.,clamp(vCav,0.,1.));reflectedLight.indirectSpecular*=mix(.3,1.,clamp(vCav,0.,1.));`)};
-  m.customProgramCacheKey=()=>'skin'+[!!o.kick,!!o.redTop,!!o.sand,!!o.print,!!o.loose,o.tag||''];return m}
+  m.customProgramCacheKey=()=>'skin'+[!!o.reader,!!o.redTop,!!o.sand,!!o.print,!!o.loose,o.tag||''];return m}
 export function hair(map){
   const m=new T.MeshStandardMaterial({map,side:T.DoubleSide,alphaTest:.22,alphaToCoverage:true,roughness:.62});
   m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
