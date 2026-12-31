@@ -4,7 +4,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {NOISE,SKY,FULL,LAYERS,WAVE} from './glsl.js';
 import {tick,orb} from './page.js';
 const pour={set(v){const b=document.getElementById('bar');if(b)b.style.transform=`scaleX(${Math.min(1,v)})`},done(){pour.set(1);const l=document.getElementById('load');if(l){l.classList.add('off');setTimeout(()=>l.remove(),900)}}};
-import {creases,finer,fitSunbather,beachPillow,restHand,holdBook,layHair,looseHair,longHair,skin,hair} from './people.js';
+import {creases,fitSunbather,beachPillow,restHand,holdBook,layHair,looseHair,longHair,skin,hair} from './people.js';
 import {buildRadio,radioSound} from './radio.js';
 import {fonts,pageOne,pageTwo} from './dossier.js';
 
@@ -23,7 +23,7 @@ const rnd=(s=>()=>(s=(s*16807)%2147483647)/2147483647)(77);
 async function assets(){
   const r=await fetch('assets.json');
   if(!r.ok)throw new Error('Beach assets failed to load ('+r.status+')');
-  const total=2734411,rd=r.body.getReader(),parts=[];let got=0;
+  const total=2334192,rd=r.body.getReader(),parts=[];let got=0;
   for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;pour.set(Math.min(1,got/total))}
   return JSON.parse(await new Blob(parts).text());
 }
@@ -143,7 +143,7 @@ void main(){vec2 s=vec2(0.);for(int i=0;i<46;i++){float a=float(i)*2.399,m=3.+fl
  gl_FragColor=vec4(s*.16,(1.-smoothstep(.0,.16,b-a)),n(vUv*8.,8.)*.5+n(vUv*18.,18.)*.3+n(vUv*40.,40.)*.2);}`),tile);
 const teenAt=[V(-1.7,0,-10.6),V(2.9,0,-12.2),V(.7,0,-14.2)];
 const seaU={uT,uSun:sunU,uEnv:{value:envRT.texture},uTile:{value:tile.texture},uP:{value:teenAt}};
-{ const nx=220,nz=300,pos=new Float32Array((nx+1)*(nz+1)*3),ix=[];
+{ const nx=170,nz=240,pos=new Float32Array((nx+1)*(nz+1)*3),ix=[];
   for(let j=0,o=0;j<=nz;j++){const t=j/nz,z=-1.2-(t*14+ (Math.exp(7.2*Math.max(0,t-.35))-1)*17);for(let i=0;i<=nx;i++){const u=i/nx*2-1;pos[o++]=(u*.45+u*u*u*.55)*(34+Math.abs(z)*1.5);pos[o++]=0;pos[o++]=z}}
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=j*(nx+1)+i;ix.push(a,a+1,a+nx+1,a+1,a+nx+2,a+nx+1)}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(ix);
@@ -211,13 +211,13 @@ const LOOK={A:{chest:[.02,.16,-.38],sand:1,redTop:true},B:{chest:[0,.25,.36],san
 {const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,512,512);g.fillStyle='#fff';g.textAlign='center';g.font='900 150px "Big Shoulders Display",Impact,sans-serif';g.fillText('GUARD',256,190);g.font='800 54px "Big Shoulders Display",Impact,sans-serif';g.fillText('TOWER 17',256,262);g.fillRect(196,300,120,34);g.fillRect(239,257+20,34,80);
  g.globalCompositeOperation='multiply';for(let i=0;i<2600;i++){g.fillStyle=`rgba(0,0,0,${rnd()*.5})`;g.fillRect(rnd()*512,rnd()*512,1+rnd()*5,1+rnd()*2)}LOOK.guard.print=new T.CanvasTexture(c)}
 const paperback={halfWidth:.113,center:V(0,.13962,.75623),tilt:-.423};
-const armW=new T.BufferAttribute(new Int8Array(Uint8Array.from(atob(A.arms.w),c=>c.charCodeAt(0)).buffer),2,true);
+const weights=s=>new T.BufferAttribute(dec(s,Int8Array),2,true);
+const armW=weights(A.arms.w),swimW=weights(A.arms.swimmer);   // the swimmers share a lighter body
 const person=(n,sheen)=>{const f=A.figs[n],G=new T.Group(),o=LOOK[n];
   if(o){
     let b=geo(f.body);
     if(n==='A')restHand(b,armW);
     if(o.reader)holdBook(b,armW,paperback);
-    if(!small&&(n==='A'||n==='B'))b=finer(b);
     if(n==='A'||n==='B')fitSunbather(b,n==='B',f);
     creases(b);
     add(G,b,skin({...o,map:tex[f.skin],uT}));
@@ -296,7 +296,7 @@ pA.position.y=pB.position.y=.012;gA.add(pA);gB.add(pB);shades(pA,A.figs.A);shade
 const teens=['t1','t2','t4'].map((n,i)=>{const G=person(n,1),J=A.arms[n].map(p=>V(...p)),ax=o=>J[o+1].clone().sub(J[o]).cross(J[o+2].clone().sub(J[o+1])).normalize();
   const u={uK:{value:new T.Vector3()},uL:{value:new T.Vector3()},uR3:{value:new T.Vector3()},uJ:{value:[J[0],J[1],ax(0),J[3],J[4],ax(3)]}};
   G.position.copy(teenAt[i]);G.rotation.order='YXZ';G.userData={yaw:[1.5,-1.25,.35][i],home:teenAt[i].clone(),u,px:teenAt[i].x};
-  G.traverse(o=>{o.castShadow=false;if(o.material){if(o.geometry.attributes.position.count===A.arms.n)o.geometry.setAttribute('aw',armW);const was=o.material.onBeforeCompile;o.material.onBeforeCompile=q=>{was(q);Object.assign(q.uniforms,u);
+  G.traverse(o=>{o.castShadow=false;if(o.material){if(o.geometry.attributes.position.count===swimW.count)o.geometry.setAttribute('aw',swimW);const was=o.material.onBeforeCompile;o.material.onBeforeCompile=q=>{was(q);Object.assign(q.uniforms,u);
    q.vertexShader=q.vertexShader.replace('#include <common>',`#include <common>
    attribute vec2 aw;uniform vec3 uK,uL,uR3,uJ[6];
    vec3 tn(vec3 p,vec3 c,vec3 x,float a){vec3 q=p-c;float s=sin(a),k=cos(a);return c+q*k+cross(x,q)*s+x*dot(x,q)*(1.-k);}
@@ -600,7 +600,7 @@ void main(){vec2 u=vUv,p=vec2(u.x*uAsp,u.y);vec2 c=u-.5;
  col+=(fract(52.9829189*fract(dot(gl_FragCoord.xy+floor(uT*24.)*5.588,vec2(.06711056,.00583715))))+fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233))+floor(uT*24.))*43758.5453)-1.)*.022*(1.-.4*col.g);gl_FragColor=vec4(col,1.);}`,{uS:{value:rt.texture},uT,uB:{value:0},uD:{value:0},uAsp:{value:1},uE:{value:1},uPx:{value:new T.Vector2()}});
 
 let needsRedraw=true;
-let q=Math.min(devicePixelRatio||1,small?1.5:1.6),W=0,H=0;
+let q=Math.min(devicePixelRatio||1,small?1.5:1.35),W=0,H=0;
 const size=()=>{needsRedraw=true;W=innerWidth;H=innerHeight;R.setPixelRatio(q);R.setSize(W,H,false);const w=Math.round(W*q),h=Math.round(H*q);rt.setSize(w,h);bloom.setSize(w>>1,h>>1);fin.uniforms.uAsp.value=W/H;fin.uniforms.uPx.value.set(1/w,1/h);cam.aspect=W/H};
 size();addEventListener('resize',size);
 addEventListener('scroll',()=>{needsRedraw=true},{passive:true});

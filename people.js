@@ -14,15 +14,6 @@ export function creases(g){
   for(let s=0;s<3;s++){const o=v.map((q,i)=>q*w[i]);for(let e=0;e<E.length;e+=2){o[E[e]]+=v[E[e+1]];o[E[e+1]]+=v[E[e]]}for(let i=0;i<c;i++)if(w[i])o[i]/=2*w[i];v=o}
   const out=new Float32Array(c);for(let i=0;i<c;i++)out[i]=Math.max(0,1-Math.max(0,v[id[i]]-.015)*5.5);
   g.setAttribute('cav',new T.BufferAttribute(out,1))}
-// four triangles for every one, pushed out along the normals so outlines stay round
-export function finer(g){
-  const P=g.attributes.position.array,N=g.attributes.normal.array,U=g.attributes.uv.array,ix=g.index.array,c=P.length/3,mid=new Map(),p=[],n=[],u=[],out=new Uint32Array(ix.length*4);
-  const m=(a,b)=>{const k=a<b?a*65536+b:b*65536+a;let r=mid.get(k);if(r!==undefined)return r;r=c+p.length/3;mid.set(k,r);let da=0,db=0;const x=[0,0,0];
-    for(let i=0;i<3;i++){x[i]=(P[a*3+i]+P[b*3+i])/2;const d=(P[b*3+i]-P[a*3+i])/2;da+=d*N[a*3+i]/127;db-=d*N[b*3+i]/127}
-    for(let i=0;i<3;i++)p.push(x[i]-.375*(da*N[a*3+i]+db*N[b*3+i])/127);const v=[0,1,2].map(i=>N[a*3+i]+N[b*3+i]),l=Math.hypot(...v)||1;n.push(...v.map(i=>Math.round(i/l*127)));u.push((U[a*2]+U[b*2])/2,(U[a*2+1]+U[b*2+1])/2);return r};
-  for(let i=0,o=0;i<ix.length;i+=3){const a=ix[i],b=ix[i+1],d=ix[i+2],x=m(a,b),y=m(b,d),z=m(d,a);out.set([a,x,z,x,b,y,z,y,d,x,y,z],o);o+=12}
-  const j=(A,e,C)=>{const r=new C(A.length+e.length);r.set(A);r.set(e,A.length);return r},h=new T.BufferGeometry();
-  h.setAttribute('position',new T.BufferAttribute(j(P,p,Float32Array),3));h.setAttribute('normal',new T.BufferAttribute(j(N,n,Int8Array),3,true));h.setAttribute('uv',new T.BufferAttribute(j(U,u,Uint16Array),2,true));h.setIndex(new T.BufferAttribute(out,1));return h}
 // The suits share the body mesh. Work in each posed torso's local frame
 // so the fabric, highlights and silhouette all follow the same contour.
 export function fitSunbather(g,reading,figure){
