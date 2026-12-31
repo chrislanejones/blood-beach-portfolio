@@ -1,0 +1,64 @@
+// Skin, cloth and hair for the figures: creases, pores, fabric, light bleeding through skin, and slow breathing.
+import * as T from 'three';
+const N3=`float h31(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+float n3(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),mix(mix(h31(i+vec3(0,0,1)),h31(i+vec3(1,0,1)),f.x),mix(h31(i+vec3(0,1,1)),h31(i+vec3(1,1,1)),f.x),f.y),f.z);}
+`;
+// how deep in a crease each vertex sits, from the bend of the surface around it
+export function creases(g){
+  const p=g.attributes.position,n=g.attributes.normal,ix=g.index.array,c=p.count,id=new Uint32Array(c),m=new Map();
+  for(let i=0;i<c;i++){const k=Math.round(p.getX(i)*4e3)+','+Math.round(p.getY(i)*4e3)+','+Math.round(p.getZ(i)*4e3);if(!m.has(k))m.set(k,i);id[i]=m.get(k)}
+  let v=new Float32Array(c);const w=new Float32Array(c),E=[];
+  for(let i=0;i<ix.length;i+=3)for(let k=0;k<3;k++)E.push(id[ix[i+k]],id[ix[i+(k+1)%3]]);
+  for(let e=0;e<E.length;e+=2)for(const[a,b]of[[E[e],E[e+1]],[E[e+1],E[e]]]){const x=p.getX(b)-p.getX(a),y=p.getY(b)-p.getY(a),z=p.getZ(b)-p.getZ(a),l=Math.hypot(x,y,z)||1;v[a]+=(x*n.getX(a)+y*n.getY(a)+z*n.getZ(a))/l;w[a]++}
+  for(let i=0;i<c;i++)if(w[i])v[i]/=w[i];
+  for(let s=0;s<3;s++){const o=v.map((q,i)=>q*w[i]);for(let e=0;e<E.length;e+=2){o[E[e]]+=v[E[e+1]];o[E[e+1]]+=v[E[e]]}for(let i=0;i<c;i++)if(w[i])o[i]/=2*w[i];v=o}
+  const out=new Float32Array(c);for(let i=0;i<c;i++)out[i]=Math.max(0,1-Math.max(0,v[id[i]]-.015)*5.5);
+  g.setAttribute('cav',new T.BufferAttribute(out,1))}
+// four triangles for every one, pushed out along the normals so outlines stay round
+export function finer(g){
+  const P=g.attributes.position.array,N=g.attributes.normal.array,U=g.attributes.uv.array,ix=g.index.array,c=P.length/3,mid=new Map(),p=[],n=[],u=[],out=new Uint32Array(ix.length*4);
+  const m=(a,b)=>{const k=a<b?a*65536+b:b*65536+a;let r=mid.get(k);if(r!==undefined)return r;r=c+p.length/3;mid.set(k,r);let da=0,db=0;const x=[0,0,0];
+    for(let i=0;i<3;i++){x[i]=(P[a*3+i]+P[b*3+i])/2;const d=(P[b*3+i]-P[a*3+i])/2;da+=d*N[a*3+i]/127;db-=d*N[b*3+i]/127}
+    for(let i=0;i<3;i++)p.push(x[i]-.375*(da*N[a*3+i]+db*N[b*3+i])/127);const v=[0,1,2].map(i=>N[a*3+i]+N[b*3+i]),l=Math.hypot(...v)||1;n.push(...v.map(i=>Math.round(i/l*127)));u.push((U[a*2]+U[b*2])/2,(U[a*2+1]+U[b*2+1])/2);return r};
+  for(let i=0,o=0;i<ix.length;i+=3){const a=ix[i],b=ix[i+1],d=ix[i+2],x=m(a,b),y=m(b,d),z=m(d,a);out.set([a,x,z,x,b,y,z,y,d,x,y,z],o);o+=12}
+  const j=(A,e,C)=>{const r=new C(A.length+e.length);r.set(A);r.set(e,A.length);return r},h=new T.BufferGeometry();
+  h.setAttribute('position',new T.BufferAttribute(j(P,p,Float32Array),3));h.setAttribute('normal',new T.BufferAttribute(j(N,n,Int8Array),3,true));h.setAttribute('uv',new T.BufferAttribute(j(U,u,Uint16Array),2,true));h.setIndex(new T.BufferAttribute(out,1));return h}
+// o: map, uT, chest [x,y,z], kick (feet sway), sand (grains near the towel), print (canvas texture across the back)
+export function skin(o){
+  const m=new T.MeshPhysicalMaterial({map:o.map,roughness:.5,sheen:.3,sheenColor:new T.Color(.55,.2,.12),sheenRoughness:.55});
+  m.onBeforeCompile=s=>{Object.assign(s.uniforms,{uT:o.uT,uC:{value:new T.Vector3(...o.chest)},uPrint:{value:o.print||null}});
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float cav;uniform float uT;uniform vec3 uC;varying float vCav;varying vec3 vO,vNo;')
+     .replace('#include <begin_vertex>',`vec3 transformed=position;vO=position;vNo=normal;vCav=cav;vec3 dc=position-uC;transformed+=normal*(.0042+.0042*sin(uT*1.55+uC.z*9.))*exp(-dot(dc,dc)*34.);
+     ${o.kick?'float kk=smoothstep(.16,.52,position.y)*smoothstep(-.12,-.35,position.z);transformed.x+=kk*.045*sin(uT*.9);transformed.z+=kk*.03*sin(uT*.9+1.2);':''}/*bend*/`);
+    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+N3+'varying float vCav;varying vec3 vO,vNo;uniform sampler2D uPrint;float clothK,mot,fine,weft;')
+     .replace('#include <map_fragment>',`#include <map_fragment>
+      {vec3 a=diffuseColor.rgb;float q=a.g/max(a.r,.004);clothK=max(1.-smoothstep(.05,.13,q),smoothstep(.62,.74,q));
+       mot=n3(vO*26.)*.6+n3(vO*71.)*.4;fine=n3(vO*520.);float px=length(fwidth(vO));float near=1.-smoothstep(.0012,.006,px);
+       vec3 sk=a*mix(vec3(.86,.80,.76),vec3(1.10,1.13,1.10),mot);sk*=1.+(fine-.5)*.16*near;sk*=1.-.30*smoothstep(.76,.86,n3(vO*210.))*near*step(.25,a.r);
+       float wr=1.-smoothstep(.0003,.0011,px),kn=1.-smoothstep(.0012,.0045,px);vec2 th=vec2(vO.x+vO.z,vO.y+vO.z*.35);vec2 tw=sin(th*4800.);weft=mix(tw.x,tw.y,step(0.,tw.x*tw.y))*wr*.6+sin(th.y*1150.+.8*sin(th.x*1150.))*kn*.4;
+       vec3 cl=a*(1.+weft*.16)*(1.+(mot-.5)*.20)*(1.+(n3(vO*vec3(900.,300.,900.))-.5)*.30*near);
+       ${o.print?'if(vNo.z<-.15){vec2 u=vec2(.5-vO.x/.34,(vO.y-.30)/.34);if(all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))){float k=texture2D(uPrint,u).r*clothK;cl=mix(cl,vec3(.42,.012,.010),k*.92);}}':''}
+       a=mix(sk,cl,clothK);a*=mix(mix(vec3(.34,.15,.12),vec3(.30),clothK),vec3(1.),clamp(vCav,0.,1.));
+       ${o.sand?'float g=smoothstep(.62,.74,n3(vO*430.))*smoothstep(.085,.012,vO.y+.05*n3(vO*19.))*near;a=mix(a,vec3(.62,.38,.24),g*.8*(1.-clothK*.5));':''}
+       diffuseColor.rgb=a;}`)
+     .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(.36+.24*mot+.10*fine,.88,clothK);')
+     .replace('#include <normal_fragment_maps>',`{float px=length(fwidth(vO)),nr=1.-smoothstep(.0008,.005,px);
+       float fold=n3(vec3(vO.x*9.,vO.y*22.+vO.x*8.,vO.z*9.))*.0050+n3(vec3(vO.x*24.-vO.y*18.,vO.y*30.,vO.z*20.))*.0022;
+       float H=mix((n3(vO*340.)*.00028+n3(vO*820.)*.00012)*nr+n3(vO*48.)*.0006,${o.loose?'fold':'fold*.12'}+n3(vO*760.)*.00018*nr+weft*.00016,clothK);
+       vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1)*faceDirection;
+       vec3 gr=sign(dt)*(dFdx(H)*r1+dFdy(H)*r2);normal=normalize(abs(dt)*normal-gr);}`)
+     .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS>0
+       {float nl=dot(normal,directionalLights[0].direction),sc=smoothstep(-.42,.02,nl)*(1.-smoothstep(.02,.5,nl)),th=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
+       reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*vec3(.120,.034,.018)*sc*(.45+th)*(1.-clothK)*clamp(vCav,0.,1.);}
+      #endif
+      reflectedLight.indirectDiffuse*=mix(.45,1.,clamp(vCav,0.,1.));reflectedLight.indirectSpecular*=mix(.3,1.,clamp(vCav,0.,1.));`)};
+  m.customProgramCacheKey=()=>'skin'+[!!o.kick,!!o.sand,!!o.print,!!o.loose,o.tag||''];return m}
+export function hair(map){
+  const m=new T.MeshStandardMaterial({map,side:T.DoubleSide,alphaTest:.22,alphaToCoverage:true,roughness:.62});
+  m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+    #if NUM_DIR_LIGHTS>0
+     {vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 a=dFdx(vMapUv),b=dFdy(vMapUv);vec3 tg=normalize(q1*a.x-q0*b.x+vec3(1e-6));vec3 ld=directionalLights[0].direction,hv=normalize(ld+normalize(vViewPosition));
+      float th=dot(tg,hv),sp=pow(max(1.-th*th,0.),42.),s2=pow(max(1.-pow(dot(tg,normalize(hv+normal*.22)),2.),0.),14.);
+      reflectedLight.directSpecular+=directionalLights[0].color*(vec3(.030,.022,.016)*sp+diffuseColor.rgb*.050*s2)*smoothstep(-.5,.4,dot(normal,ld));}
+    #endif`)};m.customProgramCacheKey=()=>'hair';return m}
