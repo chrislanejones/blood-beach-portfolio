@@ -4,7 +4,7 @@ import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {NOISE,SKY,FULL,LAYERS,WAVE} from './glsl.js';
 import {tick,orb} from './page.js';
 const pour={set(v){const b=document.getElementById('bar');if(b)b.style.transform=`scaleX(${Math.min(1,v)})`},done(){pour.set(1);const l=document.getElementById('load');if(l){l.classList.add('off');setTimeout(()=>l.remove(),900)}}};
-import {creases,finer,fitSunbather,beachPillow,restHand,holdBook,layHair,looseHair,skin,hair} from './people.js';
+import {creases,finer,fitSunbather,beachPillow,restHand,holdBook,layHair,looseHair,longHair,skin,hair} from './people.js';
 import {buildRadio,radioSound} from './radio.js';
 import {fonts,pageOne,pageTwo} from './dossier.js';
 
@@ -23,7 +23,7 @@ const rnd=(s=>()=>(s=(s*16807)%2147483647)/2147483647)(77);
 async function assets(){
   const r=await fetch('assets.json');
   if(!r.ok)throw new Error('Beach assets failed to load ('+r.status+')');
-  const total=2768762,rd=r.body.getReader(),parts=[];let got=0;
+  const total=2734411,rd=r.body.getReader(),parts=[];let got=0;
   for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;pour.set(Math.min(1,got/total))}
   return JSON.parse(await new Blob(parts).text());
 }
@@ -224,13 +224,7 @@ const person=(n,sheen)=>{const f=A.figs[n],G=new T.Group(),o=LOOK[n];
     if(f.hair){
       const h=geo(f.hair);
       if(n==='A')layHair(h);
-      const material=hair(tex[f.hairTex]);
-      if(n==='B'){
-        material.color.set(0x33261f);
-        material.roughness=.86;
-        h.deleteAttribute('normal');h.computeVertexNormals();
-      }
-      add(G,h,material);
+      add(G,h,hair(tex[f.hairTex]));
     }
     return G
   }
@@ -284,53 +278,7 @@ const gA=await towel(spotA,['#e9dcc8',['#a3202a',.05,[.10,.18,.82,.90]],['#2b2a3
 const gB=await towel(spotB,['#a8351f',['#efe0c6',.035,[.08,.16,.24,.76,.84,.92]],['#d99a3c',.10,[.5]]],A.figs.B);
 const pA=person('A'),pB=person('B');
 pA.add(beachPillow(small),looseHair(small));
-// Straight hair. Each guide keeps its place in the parting and carries a few
-// flat, overlapping locks that fall past the shoulders. One mesh, one draw.
-{
-  const guides=A.figs.B.braids,points=dec(guides.p,Int16Array);
-  const per=small?3:4,steps=small?16:20,sides=3;
-  const positions=[],normals=[],colors=[],indices=[];
-  const p=V(),d=V(),flat=V(),out=V(),skull=V(0,.44,.60);
-  for(let b=0;b<guides.n;b++){
-    const guide=Array.from({length:guides.k},(_,k)=>{
-      const q=V().fromArray(points,3*(b*guides.k+k)).multiplyScalar(1/5000);
-      const t=k/(guides.k-1),fall=sm(.48,1,t),outer=sm(.135,.22,Math.abs(q.x));
-      const front=sm(.57,.625,q.z)*sm(.08,.26,.5-q.y);
-      q.x+=Math.sign(q.x)*fall*(front*.014-.014*outer);
-      q.y-=fall*outer*.046;q.z+=fall*outer*.022;
-      return q;
-    });
-    // Smooth the braid wobble out of the guide so the lengths hang straight.
-    for(let n=0;n<10;n++)for(let k=1;k<guide.length-1;k++)guide[k].lerp(p.copy(guide[k-1]).add(guide[k+1]).multiplyScalar(.5),.5*sm(.12,.4,k/guides.k));
-    const c=new T.CatmullRomCurve3(guide);
-    for(let j=0;j<per;j++){
-      const id=b*per+j,h=Math.sin(id*12.9898)*43758.5453,jit=h-Math.floor(h),side=(j+.5)/per-.5;
-      const reach=.90+.10*jit,width=.0068+.0024*jit,start=positions.length/3;
-      const shade=new T.Color(0x2a1c17).multiplyScalar(.34+.20*jit);
-      for(let i=0;i<=steps;i++){
-        const t=i/steps*reach,spread=.35+.65*sm(0,.3,t);
-        c.getPoint(t,p);c.getTangent(t,d);
-        out.copy(p).sub(skull);out.addScaledVector(d,-out.dot(d)).normalize();flat.crossVectors(d,out);
-        p.addScaledVector(flat,side*.017*spread).addScaledVector(out,(jit-.4)*.004*spread);
-        const taper=1-.88*sm(.80,1,i/steps),w=width*taper,z=.0016*taper;
-        for(let e=0;e<sides;e++){
-          const a=e/sides*2*Math.PI,x=Math.cos(a)*w,y=Math.sin(a)*z;
-          positions.push(p.x+flat.x*x+out.x*y,p.y+flat.y*x+out.y*y,p.z+flat.z*x+out.z*y);
-          // Shade each lock from the shape of the head, so the crown stays smooth.
-          const nx=x/w*.38;normals.push(out.x+flat.x*nx,out.y+flat.y*nx,out.z+flat.z*nx);
-          colors.push(shade.r,shade.g,shade.b);
-          if(i<steps){const k=start+i*sides+e,n=start+i*sides+(e+1)%sides;indices.push(k,n,k+sides,n,n+sides,k+sides)}
-        }
-      }
-    }
-  }
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
-  g.setIndex(indices);
-  add(pB,g,phys({vertexColors:true,roughness:.7,specularIntensity:.3}));
-}
+pB.add(longHair(A.figs.B.drape,small));
 pA.position.y=pB.position.y=.012;gA.add(pA);gB.add(pB);shades(pA,A.figs.A);shades(pB,A.figs.B);
 { // The page faces sit against the thumb pads, the back cover rests on the fingers.
   const book=new T.Group();

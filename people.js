@@ -252,6 +252,68 @@ export function looseHair(small){
   strands.castShadow=strands.receiveShadow=true;
   return strands;
 }
+// Long straight hair with a center part. The drape data holds combed guide curves
+// for each side (u: part to nape, k points root to tip); cards slide between them.
+export function longHair(m,small){
+  const raw=new Int16Array(Uint8Array.from(atob(m.p),c=>c.charCodeAt(0)).buffer),group=new T.Group();
+  const v=()=>new T.Vector3(),a=v(),b=v();
+  const point=(sheet,u,k,out)=>{
+    const x=Math.min(m.u-1.0001,Math.max(0,u*(m.u-1))),i=Math.floor(x),at=(sheet*m.u+i)*m.k+k;
+    return out.fromArray(raw,3*at).lerp(b.fromArray(raw,3*(at+m.k)),x-i).multiplyScalar(1/5000);
+  };
+  // Strands painted once: streaks of brightness, frayed toward the tip.
+  const c=document.createElement('canvas');c.width=256;c.height=512;
+  const g=c.getContext('2d');let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  for(let i=0;i<520;i++){
+    const x=128+(rnd()+rnd()-1)*126,l=40+rnd()*rnd()*200|0,end=512*(.80+.2*rnd())*(1-.10*Math.abs(x-128)/128);
+    g.strokeStyle=`rgb(${l},${l*.96|0},${l*.92|0})`;g.lineWidth=1+rnd()*2.6;
+    g.beginPath();g.moveTo(x,0);g.bezierCurveTo(x+(rnd()-.5)*8,170,x+(rnd()-.5)*10,340,x+(128-x)*.12+(rnd()-.5)*12,end);g.stroke();
+  }
+  const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;
+  const material=new T.MeshPhysicalMaterial({map,color:0x3a2820,roughness:.62,specularIntensity:.22,side:T.DoubleSide,alphaTest:.3});
+  // A soft band of sheen across the strands, from a smooth per-vertex strand direction.
+  material.onBeforeCompile=s=>{
+    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 strand;varying vec3 vStrand;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvStrand=normalMatrix*strand;');
+    s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vStrand;')
+      .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS>0
+       {vec3 l=directionalLights[0].direction,h=normalize(l+normalize(vViewPosition));float d=dot(normalize(vStrand),h);
+        float streak=texture2D(map,vMapUv).r;
+        reflectedLight.directSpecular+=directionalLights[0].color*vec3(.011,.0085,.007)*pow(max(1.-d*d,0.),48.)*smoothstep(.02,.35,streak)*smoothstep(-.3,.4,dot(normal,l));}
+      #endif`)};
+  material.customProgramCacheKey=()=>'longhair';
+  const mesh=(positions,normals,uvs,strands,indices,mat)=>{
+    const q=new T.BufferGeometry();
+    q.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    q.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
+    q.setAttribute('uv',new T.Float32BufferAttribute(uvs,2));
+    q.setAttribute('strand',new T.Float32BufferAttribute(strands,3));q.setIndex(indices);
+    const o=new T.Mesh(q,mat);o.castShadow=o.receiveShadow=true;group.add(o);
+  };
+  const P=[],N=[],U=[],S=[],I=[],cards=small?26:40,across=v(),along=v(),normal=v(),p=v();
+  for(let sheet=0;sheet<4;sheet++){
+    const side=sheet<2?-1:1,layer=sheet%2;
+    for(let n=0;n<cards;n++){
+      const h=Math.sin((sheet*97+n)*12.9898)*43758.5453,jit=h-Math.floor(h),u=n===cards-1?1:(n+.15+.7*jit)/cards,half=(small?.046:.032)*(.8+.4*jit);
+      const start=P.length/3;
+      for(let k=0;k<m.k;k++){
+        const t=k/(m.k-1);
+        point(sheet,u+.04,k,across);point(sheet,u-.04,k,a);across.sub(a).normalize();
+        point(sheet,u,Math.min(m.k-1,k+1),along);point(sheet,u,Math.max(0,k-1),a);along.sub(a).normalize();
+        normal.crossVectors(along,across).multiplyScalar(side).normalize();
+        for(let e=-1;e<=1;e++){
+          point(sheet,u+e*half,k,p).addScaledVector(normal,(jit-.5)*.0035+(e?-.0008:.0008));
+          P.push(p.x,p.y,p.z);N.push(normal.x+across.x*e*.35,normal.y+across.y*e*.35,normal.z+across.z*e*.35);
+          S.push(along.x,along.y,along.z);U.push(.5+e*.46,1-t*(.93+.07*jit));
+          if(k<m.k-1&&e<1){const q=start+k*3+e+1;I.push(q,q+1,q+3,q+1,q+4,q+3)}
+        }
+      }
+    }
+  }
+  mesh(P,N,U,S,I,material);
+  return group;
+}
 // o: map, uT, chest [x,y,z], reader (feet sway and reflected page light), sand (grains near the towel), print (canvas texture across the back)
 export function skin(o){
   const m=new T.MeshPhysicalMaterial({map:o.map,roughness:.5,sheen:.3,sheenColor:new T.Color(.55,.2,.12),sheenRoughness:.55});

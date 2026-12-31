@@ -28,27 +28,26 @@ export function buildRadio(rnd,aniso){
   const std=o=>new T.MeshStandardMaterial(o),phys=o=>new T.MeshPhysicalMaterial(o);
   const add=(m,mat,x,y,z,p=G)=>{const o=new T.Mesh(m,mat);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o};
   const shell=std({color:0x1c1a1b,roughness:.62}),rubber=std({color:0x0d0c0d,roughness:.85}),worn=std({color:0x6d6560,roughness:.42,metalness:.75});
-  add(new RoundedBoxGeometry(W,H,L,6,.0075),shell,0,0,0);
+  add(new RoundedBoxGeometry(W,H,L,3,.0075),shell,0,0,0);
   const face=new T.PlaneGeometry(W-.009,L-.009).rotateX(-Math.PI/2);
   add(face,std({map:tx(c),bumpMap:tx(b,false),bumpScale:2.2,roughnessMap:tx(r,false),roughness:.95}),0,H/2+.0002,0);
-  for(const s of[1,-1]){for(let i=0;i<7;i++)add(new RoundedBoxGeometry(.0022,.018,.0045,2,.0009),rubber,s*(W/2+.0004),0,.016+i*.0085)}              // side grips
-  add(new RoundedBoxGeometry(.004,.017,.034,3,.0018),rubber,-W/2-.0012,.001,-.030);add(new RoundedBoxGeometry(.0035,.012,.012,3,.0015),std({color:0xb0200f,roughness:.5}),-W/2-.001,.001,-.056);   // talk button, alarm button
+  for(const s of[1,-1]){for(let i=0;i<7;i++)add(new T.BoxGeometry(.0022,.018,.0045),rubber,s*(W/2+.0004),0,.016+i*.0085)}              // side grips
+  add(new RoundedBoxGeometry(.004,.017,.034,1,.0018),rubber,-W/2-.0012,.001,-.030);add(new RoundedBoxGeometry(.0035,.012,.012,1,.0015),std({color:0xb0200f,roughness:.5}),-W/2-.001,.001,-.056);   // talk button, alarm button
   // screen under a scratched window
-  const [lc,lg]=mk(384,176),lt=tx(lc);add(new RoundedBoxGeometry(.049,.003,.026,3,.0014),rubber,0,H/2+.0008,-.046);
+  const [lc,lg]=mk(384,176),lt=tx(lc);add(new RoundedBoxGeometry(.049,.003,.026,1,.0014),rubber,0,H/2+.0008,-.046);
   const lcd=new T.Mesh(new T.PlaneGeometry(.044,.0202).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:lt}));lcd.position.set(0,H/2+.00245,-.046);G.add(lcd);
   const gl=add(new T.PlaneGeometry(.044,.0202).rotateX(-Math.PI/2),phys({color:0x000000,transparent:true,opacity:.16,roughness:.12,clearcoat:1}),0,H/2+.0027,-.046);gl.castShadow=false;
   // keys
-  const kg=new RoundedBoxGeometry(.0105,.0032,.0062,3,.0013),kl=['MENU','UP','SCAN','SQL','DOWN','LOCK'];
+  const kg=new RoundedBoxGeometry(.0105,.0032,.0062,1,.0013),kl=['MENU','UP','SCAN','SQL','DOWN','LOCK'];
   kl.forEach((l,i)=>{const X=(i%3-1)*.0152,Z=-.0245+Math.floor(i/3)*.0088;add(kg,rubber,X,H/2+.0014,Z);const[k,e]=mk(96,56);e.fillStyle='#0d0c0d';e.fillRect(0,0,96,56);e.fillStyle=i==2?'#ff7a3a':'#d8cec0';e.font='800 32px "Big Shoulders Display",Impact,sans-serif';e.textAlign='center';e.fillText(l,48,40);const p=add(new T.PlaneGeometry(.0085,.0046).rotateX(-Math.PI/2),std({map:tx(k),roughness:.8}),X,H/2+.00305,Z);p.castShadow=false});
   // top: ribbed knobs, light, stubby antenna with a coil, battery latch
-  const knob=(x,rad,len)=>{const k=add(new T.CylinderGeometry(rad,rad*1.05,len,28),rubber,x,.001,-L/2-len/2+.001);k.rotation.x=Math.PI/2;for(let i=0;i<18;i++){const a=i/18*6.2832;add(new T.BoxGeometry(.0011,len*.86,.0011),rubber,Math.cos(a)*rad*1.03,0,Math.sin(a)*rad*1.03,k)}add(new T.CylinderGeometry(rad*.8,rad*.8,.0008,24),worn,0,-len/2-.0003,0,k);return k};
+  const knob=(x,rad,len)=>{const k=add(new T.CylinderGeometry(rad,rad*1.05,len,18),rubber,x,.001,-L/2-len/2+.001);k.rotation.x=Math.PI/2;for(let i=0;i<9;i++){const a=i/9*6.2832;add(new T.BoxGeometry(.0011,len*.86,.0011),rubber,Math.cos(a)*rad*1.03,0,Math.sin(a)*rad*1.03,k)}add(new T.CylinderGeometry(rad*.8,rad*.8,.0008,16),worn,0,-len/2-.0003,0,k);return k};
   const volume=knob(-.018,.0068,.013);knob(.0005,.0056,.010);
   const mast=add(new T.CylinderGeometry(.0056,.0072,.016,24),rubber,.021,.001,-L/2-.007);mast.rotation.x=Math.PI/2;
-  const rod=add(new T.CylinderGeometry(.0036,.0050,.118,20),rubber,.021,.001,-L/2-.073);rod.rotation.x=-Math.PI/2;for(let i=0;i<30;i++){const o=add(new T.TorusGeometry(.00485-i*.000042,.00052,6,20),rubber,.021,.001,-L/2-.018-i*.0034);o.castShadow=false}add(new T.SphereGeometry(.0039,16,12),worn,.021,.001,-L/2-.132);
-  const led=new T.Mesh(new T.SphereGeometry(.0021,14,10),new T.MeshBasicMaterial());led.position.set(.0245,H/2+.0008,-.066);G.add(led);
-  for(const s of[1,-1])for(const z of[-.071,.071]){const k=add(new T.CylinderGeometry(.0019,.0019,.0009,16),worn,s*.0265,H/2+.0004,z);add(new T.BoxGeometry(.0028,.0004,.0005),rubber,0,.0005,0,k)}
+  const rod=add(new T.CylinderGeometry(.0036,.0050,.118,20),rubber,.021,.001,-L/2-.073);rod.rotation.x=-Math.PI/2;for(let i=0;i<14;i++){const o=add(new T.TorusGeometry(.00485-i*.00009,.0007,4,12),rubber,.021,.001,-L/2-.018-i*.0073);o.castShadow=false}add(new T.SphereGeometry(.0039,10,8),worn,.021,.001,-L/2-.132);
+  const led=new T.Mesh(new T.SphereGeometry(.0021,8,6),new T.MeshBasicMaterial());led.position.set(.0245,H/2+.0008,-.066);G.add(led);
   // wrist cord
-  add(new T.TubeGeometry(new T.CatmullRomCurve3([[-.031,-.004,.070],[-.046,-.012,.088],[-.052,-.0165,.118],[-.030,-.0165,.142],[-.008,-.0165,.128],[-.016,-.0165,.100],[-.030,-.010,.080],[-.030,-.004,.071]].map(p=>new T.Vector3(...p))),90,.0014,8),std({color:0xa3170f,roughness:.95}),0,0,0);
+  add(new T.TubeGeometry(new T.CatmullRomCurve3([[-.031,-.004,.070],[-.046,-.012,.088],[-.052,-.0165,.118],[-.030,-.0165,.142],[-.008,-.0165,.128],[-.016,-.0165,.100],[-.030,-.010,.080],[-.030,-.004,.071]].map(p=>new T.Vector3(...p))),48,.0014,5),std({color:0xa3170f,roughness:.95}),0,0,0);
   let last=-1;const base=G.position;
   G.userData.update=(t,lv,on)=>{                                                             // lv: 0..1, how loud the static is right now
     led.material.color.setRGB(on?.5+lv*3:.35,on?.03+lv*.18:.05,.03);volume.rotation.y=on?-1.9:0;
