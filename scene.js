@@ -5,14 +5,14 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {NOISE,SKY,FULL,LAYERS,WAVE} from './glsl.js';
 import {tick,orb} from './page.js';
 const pour={set(v){const b=document.getElementById('bar');if(b)b.style.transform=`scaleX(${Math.min(1,v)})`},done(){pour.set(1);const l=document.getElementById('load');if(l){l.classList.add('off');setTimeout(()=>l.remove(),900)}}};
-import {creases,finer,skin,hair} from './people.js';
+import {creases,finer,fitSunbather,layHair,skin,hair} from './people.js';
 import {buildRadio,radioSound} from './radio.js';
 import {fonts,pageOne,pageTwo} from './dossier.js';
 
 // ---- camera path: the textbook orb. theta falls from the z axis (up), phi turns from x toward y ----
 const FROM={theta:38,phi:63,r:20.5,fov:39,look:[-.4,.1,1.3]};     // P, high on the sphere
-const TO  ={theta:82.4,phi:87,r:15.6,fov:48,look:[.25,1.2,-2.6]};    // almost on the y axis, looking out to sea
-if(innerWidth/innerHeight<.85)Object.assign(TO,{theta:75,r:14.5,look:[.25,1.9,-2.6]});   // phones stop higher so the message stays readable
+const TO  ={theta:82.4,phi:87,r:15.6,fov:51,look:[.25,.94,-2.6]};    // almost on the y axis, looking out to sea
+if(innerWidth/innerHeight<.85)Object.assign(TO,{theta:75,r:14.5,fov:50,look:[.25,1.9,-2.6]});   // phones stop higher so the message stays readable
 const BLOOD={cover:3.0,drain:2.2};                               // screens of scroll for the blood to run down, and to drain away
 const SAND_TEXT=['FORWARD','DEPLOYED','DEVELOPER'];
 
@@ -54,7 +54,8 @@ const fill=new T.HemisphereLight(new T.Color(.50,.30,.34),new T.Color(.30,.12,.0
 
 // ---------- things on land share one gently sloping group ----------
 const land=new T.Group();land.rotation.x=-Math.atan(.045);land.position.set(0,.135,0);S.add(land);
-const spotA=narrow?{x:1.75,z:7.6,r:1.62}:{x:.75,z:7.75,r:1.66},spotB=narrow?{x:-1.55,z:9.0,r:-1.25}:{x:3.30,z:7.35,r:-1.34};
+const spotA=narrow?{x:1.44,z:8.96,r:1.62}:{x:-.43,z:9.03,r:1.66};
+const spotB=narrow?{x:-1.38,z:10.27,r:-.94}:{x:2.22,z:8.62,r:-.95};
 
 // ---------- sand: message and footprints are drawn as strokes, then baked to relief + light ----------
 const ORG=[-15,-8],SIZE=[30,20];
@@ -187,11 +188,23 @@ const tex={};await Promise.all(Object.entries(A.tex).map(async([k,s])=>{const t=
 const std=(o)=>new T.MeshStandardMaterial(o),phys=o=>new T.MeshPhysicalMaterial(o);
 const add=(p,g,m,x=0,y=0,z=0)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o};
 const black=phys({color:0x0b0708,roughness:.08,clearcoat:1});
-const LOOK={A:{chest:[.02,.16,-.38],sand:1},B:{chest:[0,.25,.36],sand:1,kick:1},guard:{chest:[0,.46,.06],loose:1}};for(const t of['t1','t2','t3','t4'])LOOK[t]={chest:[0,.45,.06],loose:1,tag:'swim'};
+const LOOK={A:{chest:[.02,.16,-.38],sand:1,redTop:true},B:{chest:[0,.25,.36],sand:1,kick:1},guard:{chest:[0,.46,.06],loose:1}};for(const t of['t1','t2','t3','t4'])LOOK[t]={chest:[0,.45,.06],loose:1,tag:'swim'};
 {const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,512,512);g.fillStyle='#fff';g.textAlign='center';g.font='900 150px "Big Shoulders Display",Impact,sans-serif';g.fillText('GUARD',256,190);g.font='800 54px "Big Shoulders Display",Impact,sans-serif';g.fillText('TOWER 17',256,262);g.fillRect(196,300,120,34);g.fillRect(239,257+20,34,80);
  g.globalCompositeOperation='multiply';for(let i=0;i<2600;i++){g.fillStyle=`rgba(0,0,0,${rnd()*.5})`;g.fillRect(rnd()*512,rnd()*512,1+rnd()*5,1+rnd()*2)}LOOK.guard.print=new T.CanvasTexture(c)}
 const person=(n,sheen)=>{const f=A.figs[n],G=new T.Group(),o=LOOK[n];
-  if(o){let b=geo(f.body);if(!small&&!o.tag)b=finer(b);creases(b);add(G,b,skin({...o,map:tex[f.skin],uT}));if(f.hair)add(G,geo(f.hair),hair(tex[f.hairTex]));return G}
+  if(o){
+    let b=geo(f.body);
+    if(!small&&!o.tag)b=finer(b);
+    if(n==='A'||n==='B')fitSunbather(b,n==='B');
+    creases(b);
+    add(G,b,skin({...o,map:tex[f.skin],uT}));
+    if(f.hair){
+      const h=geo(f.hair);
+      if(n==='A')layHair(h);
+      add(G,h,hair(tex[f.hairTex]));
+    }
+    return G
+  }
   add(G,geo(f.body),phys({map:tex[f.skin],roughness:sheen?.40:.34,sheen:.35,sheenColor:new T.Color(.6,.2,.12),sheenRoughness:.5}));
   if(f.hair)add(G,geo(f.hair),std({map:tex[f.hairTex],side:T.DoubleSide,alphaTest:.42,roughness:.5}));return G};
 const shades=(G,f)=>{const g=new T.Group();g.position.set(...f.eye);g.quaternion.set(...f.headQ);
@@ -262,24 +275,85 @@ const teens=['t1','t2','t3','t4'].map((n,i)=>{const G=person(n,1),J=A.arms[n].ma
    transformed=limb(transformed,max(aw,0.),uJ[0],uJ[1],uJ[2],uL,1.);transformed=limb(transformed,max(-aw,0.),uJ[3],uJ[4],uJ[5],uR3,-1.);
    float up=smoothstep(-.15,.55,position.y),tw=uK.y*up,cs=cos(tw),sn=sin(tw);transformed.xz=mat2(cs,-sn,sn,cs)*transformed.xz;
    float ly=max(position.y+.1,0.);transformed.x+=uK.x*ly;transformed.z+=uK.z*ly;transformed.y-=(uK.x*uK.x+uK.z*uK.z)*ly*.5;`)};const key=o.material.customProgramCacheKey();o.material.customProgramCacheKey=()=>'swim2'+key}});S.add(G);return G});
+// Contact poses and the ball center tangent to the posed hand mesh, in
+// player space. The first player taps with the right hand, the second sets.
+const ballRadius=.17,passSeconds=1/.38,contactTime=.05;
+const volley=[
+  {right:V(.86,1.38,-.30),center:V(-.10,1.1588,.35)},
+  {left:V(.715,.47,0),right:V(.85,.47,0),center:V(-.00626,.9098,.318)}
+];
+const upAxis=V(0,1,0),startHit=V(),endHit=V();
+function swimmerPosition(out,i,t){
+  const home=teens[i].userData.home;
+  return out.set(home.x+.34*Math.sin(.41*t+i*2.1)+.12*Math.sin(1.07*t+i),
+    [-.14,-.05,-.12,-.05][i]+.045*Math.sin(1.1*t+i*1.9),
+    home.z+.26*Math.sin(.33*t+i*1.3)+.08*Math.sin(.9*t+i*2));
+}
+function contactPose(out,i,t){
+  swimmerPosition(out,i,t);
+  out.x+=i?-.20:.20;
+  out.y+=.055;
+  return out;
+}
+function contact(out,i,t){
+  const pose=volley[i],yaw=teens[i].userData.yaw;
+  return contactPose(out,i,t).add(pose.center.clone().applyAxisAngle(upAxis,yaw));
+}
+let lastPass=-1;
+function rally(t){
+  const pass=Math.floor(t/passSeconds),from=pass%2;
+  if(pass!==lastPass){
+    contact(startHit,from,pass*passSeconds);
+    contact(endHit,1-from,(pass+1)*passSeconds);
+    lastPass=pass;
+  }
+  // Fixed endpoints keep the flight smooth as the players bob in the waves.
+  const f=T.MathUtils.clamp((t-pass*passSeconds-contactTime)/(passSeconds-2*contactTime),0,1);
+  ball.position.lerpVectors(startHit,endHit,f);
+  ball.position.y+=3.9*f*(1-f);
+  ball.rotation.set(t*2,t*1.3,0);
+}
 // uL,uR3 = [raise out to the side, swing forward, bend the elbow]; uK = [lean sideways, twist, lean forward]
 function play(t,dt=.016){
-  const beat=(t*.38)%2,bell=(x,c,w)=>Math.exp(-(((x-c)/w)**2)),osc=(f,p)=>Math.sin(t*f+p);
-  teens.forEach((g,i)=>{const o=g.userData,{uK,uL,uR3}=o.u,K=uK.value,L=uL.value,R=uR3.value;let x=o.home.x+.34*osc(.41,i*2.1)+.12*osc(1.07,i),z=o.home.z+.26*osc(.33,i*1.3)+.08*osc(.9,i*2),yaw=o.yaw+.14*osc(.6,i*1.7),lift=0;
-    if(i<2){const s=((beat-i+3)%2-1)/.38,wind=bell(s,-.55,.38),hit=bell(s,.03,.24),fol=bell(s,.50,.40),on=bell(s,-.1,1.05),dir=i?-1:1;   // seconds before or after the ball lands on these hands
-      x+=dir*(-.16*wind+.20*hit+.12*fol);z+=.10*fol;lift=.055*hit-.05*wind;yaw+=dir*.10*(1-on)*osc(1.3,i);
-      if(i==0){R.set(-.10*wind+(1-on)*(-.75+.18*osc(1.9,1)),-.40*wind+1.25*hit+1.55*fol+(1-on)*.55,.30*wind-.35*hit-.2*(1-on));L.set((1-on)*(.10+.12*osc(1.7,2)),-.45*wind+.55*hit+.75*fol+(1-on)*(.35+.2*osc(1.7,0)),.15*(1-on))}
-      else{const q=(1-on);L.set(q*(-.85+.16*osc(1.8,0)),-.50*wind+.60*hit+1.0*fol+q*.35,.70*wind-.10*hit);R.set(q*(-.95+.16*osc(1.6,2)),-.50*wind+.75*hit+1.15*fol+q*.45,.75*wind-.10*hit)}
-      K.set(.05*osc(.9,i)+.05*q0(on)*osc(1.9,i),-.34*wind*(i?-.5:1)+.36*hit*(i?-.4:1)+.16*osc(1.0,i)*(1-on),-.12*wind+.20*hit+.14*fol)}
+  rally(t);
+  const bell=(x,c,w)=>Math.exp(-(((x-c)/w)**2)),osc=(f,p)=>Math.sin(t*f+p);
+  teens.forEach((g,i)=>{
+    const o=g.userData,{uK,uL,uR3}=o.u,K=uK.value,L=uL.value,R=uR3.value;
+    swimmerPosition(g.position,i,t);
+    let {x,y,z}=g.position,yaw=o.yaw+.14*osc(.6,i*1.7),reach=0;
+    if(i<2){
+      const hitAt=(2*Math.round((t/passSeconds-i)/2)+i)*passSeconds,s=t-hitAt;
+      const wind=bell(s,-.55,.38),fol=bell(s,.50,.40),on=bell(s,-.1,1.05),q=1-on,dir=i?-1:1;
+      reach=1-sm(contactTime,.50,Math.abs(s));
+      x+=dir*(-.16*wind+.12*fol);z+=.10*fol;y-=.05*wind;
+      yaw+=dir*.10*q*osc(1.3,i);
+      if(i===0){
+        R.set(-.10*wind+q*(-.75+.18*osc(1.9,1)),-.40*wind+1.55*fol+q*.55,.30*wind-.2*q);
+        L.set(q*(.10+.12*osc(1.7,2)),-.45*wind+.75*fol+q*(.35+.2*osc(1.7,0)),.15*q);
+      }else{
+        L.set(q*(-.85+.16*osc(1.8,0)),-.50*wind+fol+q*.35,.70*wind);
+        R.set(q*(-.95+.16*osc(1.6,2)),-.50*wind+1.15*fol+q*.45,.75*wind);
+      }
+      K.set(.05*osc(.9,i)+.05*q*osc(1.9,i),-.34*wind*(i?-.5:1)+.16*osc(1.0,i)*q,-.12*wind+.14*fol);
+      if(reach){
+        const at=contactPose(g.position,i,hitAt),pose=volley[i];
+        x=lerp(x,at.x,reach);y=lerp(y,at.y,reach);z=lerp(z,at.z,reach);
+        yaw=lerp(yaw,o.yaw,reach);
+        R.lerp(pose.right,reach);
+        if(pose.left)L.lerp(pose.left,reach);
+        K.multiplyScalar(1-reach);
+      }
+    }
     else if(i==2){const p=t*3.96,e=.62+.38*osc(.47,1),a=Math.sin(p),b=Math.sin(p+Math.PI);                      // scoops water with one hand, then the other
       L.set(.16*a,(.18-.75*Math.max(0,a)+.30*Math.max(0,-a))*e,.25*Math.max(0,-a));R.set(.16*b,(.18-.75*Math.max(0,b)+.30*Math.max(0,-b))*e,.25*Math.max(0,-b));K.set(.05*osc(1.98,0),.26*a*e,.10+.07*osc(7.9,0)*e);x+=-.10*e+.05*osc(1.98,1)}
     else{const e=sm(-.2,.6,osc(.47,1)),d=.5+.5*osc(5.1,0);                                                    // ducks behind both arms, then drops them to splash back
       L.set(-.15*e-.45*(1-e),-.28*e*d+(1-e)*(.55+.55*osc(3.2,0)),.22*e*d);R.set(-.12*e-.35*(1-e),-.22*e*d+(1-e)*(.45+.55*osc(3.2,2.4)),.20*e*d);K.set(-.10*e+.05*osc(1.4,0),.30*e+.24*(1-e)*osc(3.2,0),-.10*e+.12*(1-e));z+=-.18*e;yaw+=.25*e}
     const v=T.MathUtils.clamp((x-o.px)/Math.max(dt,.008),-1,1);o.px=x;o.v=lerp(o.v||0,v,Math.min(1,dt*4));
-    teenAt[i].set(x,0,z);g.position.set(x,[-.14,-.05,-.12,-.05][i]+.045*osc(1.1,i*1.9)+lift,z);
-    g.rotation.set(.04*osc(1.0,i),yaw,-.16*o.v*Math.cos(yaw)+.03*osc(.8,i*2.3))})}
-const q0=o=>1-o;
-const ball=new T.Mesh(new T.SphereGeometry(.17,32,20),(()=>{const c=document.createElement('canvas');c.width=384;c.height=8;const g=c.getContext('2d');['#f4e9da','#c4201c','#f4e9da','#e8a13a','#f4e9da','#28304a'].forEach((k,i)=>{g.fillStyle=k;g.fillRect(i*64,0,64,8)});const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return phys({map:t,roughness:.3,clearcoat:.6})})());S.add(ball);
+    teenAt[i].set(x,0,z);g.position.set(x,y,z);
+    g.rotation.set((1-reach)*.04*osc(1.0,i),yaw,(1-reach)*(-.16*o.v*Math.cos(yaw)+.03*osc(.8,i*2.3)));
+  });
+}
+const ball=new T.Mesh(new T.SphereGeometry(ballRadius,32,20),(()=>{const c=document.createElement('canvas');c.width=384;c.height=8;const g=c.getContext('2d');['#f4e9da','#c4201c','#f4e9da','#e8a13a','#f4e9da','#28304a'].forEach((k,i)=>{g.fillStyle=k;g.fillRect(i*64,0,64,8)});const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;return phys({map:t,roughness:.3,clearcoat:.6})})());S.add(ball);
 const nd=small?260:520,dA=new Float32Array(nd*4);for(let i=0;i<dA.length;i++)dA[i]=rnd();
 const dg=new T.BufferGeometry();dg.setAttribute('position',new T.BufferAttribute(new Float32Array(nd*3),3));dg.setAttribute('a',new T.BufferAttribute(dA,4));
 const drops=new T.Points(dg,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uT,uO:{value:teenAt[2]},uH:{value:1}},vertexShader:`attribute vec4 a;uniform float uT,uH;uniform vec3 uO;varying float k;void main(){float c=uT*.42+floor(a.w*3.)/3.,t=fract(c)*1.5-a.x*.14;float s=.6+a.y;vec3 v=vec3(-1.5-1.5*a.z,2.1*s,(a.w*3.-floor(a.w*3.)-.5)*1.7-.2)*vec3(s,1.,s);vec3 p=uO+vec3(-.55,.05,.1)+v*t+vec3(0.,-4.9*t*t,0.);k=step(0.,t)*step(0.,p.y+.05);vec4 m=viewMatrix*vec4(p,1.);gl_Position=projectionMatrix*m;gl_PointSize=k*uH*(.010+.026*a.y*a.y)/-m.z;}`,fragmentShader:`varying float k;void main(){vec2 p=gl_PointCoord-.5;float d=length(p);if(d>.5||k<.5)discard;gl_FragColor=vec4(mix(vec3(.55,.13,.08),vec3(2.4,.85,.35),smoothstep(.3,.05,length(p-vec2(-.1,-.15)))),smoothstep(.5,.3,d)*.85);}`}));drops.frustumCulled=false;S.add(drops);
@@ -434,7 +508,7 @@ uniform float uT;vec3 fl(vec2 p){float k=p.x/1.1;return vec3(p.x,p.y-k*k*.10,k*.
     add(q,new T.CylinderGeometry(.029,.029,.66,16),std({color:0xb5120f,roughness:.8}),0,1.43,0)}
 }
 // ---------- beach clutter ----------
-{ const red2=std({color:0xc02a20,roughness:.6}),G=new T.Group();G.position.set(narrow?0:4.55,0,narrow?7.9:6.2);G.rotation.y=-.5;land.add(G);
+{ const red2=std({color:0xc02a20,roughness:.6}),G=new T.Group();G.position.set(narrow?-.05:3.54,0,narrow?8.67:7.38);G.rotation.y=-.5;land.add(G);
   const shell=phys({color:0xa61a18,roughness:.38,clearcoat:.4}),lid=phys({color:0xefe4d4,roughness:.45}),stl=std({color:0xb9aca2,roughness:.3,metalness:.85});
   // cooler, lid propped open, full of ice and cold ones
   add(G,new RoundedBoxGeometry(.58,.05,.36,3,.02),shell,0,.03,0);for(const z of[-.165,.165])add(G,new RoundedBoxGeometry(.58,.33,.034,3,.014),shell,0,.175,z);for(const x of[-.273,.273])add(G,new RoundedBoxGeometry(.034,.33,.36,3,.014),shell,x,.175,0);
@@ -449,7 +523,7 @@ uniform float uT;vec3 fl(vec2 p){float k=p.x/1.1;return vec3(p.x,p.y-k*k*.10,k*.
   [[-.19,-.06,.10,.12],[-.08,.05,-.14,.05],[.04,-.07,.12,-.10],[.15,.05,-.08,.14],[.22,-.07,.16,-.16]].forEach(([x,z,a,b])=>beer(G,x,.175,z,{rx:a,rz:b,ry:rnd()*6}));
   beer(G,.43,0,.16,{open:1,rz:.03});beer(G,.52,.034,.34,{open:1,rz:Math.PI/2,ry:.5});
   // empties and full ones in the sand between the two towels
-  {const Q=new T.Group();Q.position.set(narrow?.15:2.05,0,narrow?8.7:7.62);land.add(Q);beer(Q,-.05,-.02,-.12,{open:1,ry:1});beer(Q,.09,-.035,-.02,{open:1,ry:2.6,rz:-.10});beer(Q,-.07,-.05,.14,{ry:4,rx:.09,rz:.07});beer(Q,.07,-.03,.27,{ry:.6,rx:-.07});beer(Q,-.03,.030,.47,{open:1,rz:Math.PI/2,ry:.9});for(const[x,z]of[[.17,.12],[-.17,.30],[.14,.40]])add(Q,cap,stl,x,.008,z).rotation.set(.15,0,.2)}
+  {const Q=new T.Group();Q.position.set(narrow?.09:.88,0,narrow?9.9:8.98);land.add(Q);beer(Q,-.05,-.02,-.12,{open:1,ry:1});beer(Q,.09,-.035,-.02,{open:1,ry:2.6,rz:-.10});beer(Q,-.07,-.05,.14,{ry:4,rx:.09,rz:.07});beer(Q,.07,-.03,.27,{ry:.6,rx:-.07});beer(Q,-.03,.030,.47,{open:1,rz:Math.PI/2,ry:.9});for(const[x,z]of[[.17,.12],[-.17,.30],[.14,.40]])add(Q,cap,stl,x,.008,z).rotation.set(.15,0,.2)}
   for(const[x,z]of[[.36,.31],[.30,.38]])add(G,cap,stl,x,.008,z).rotation.set(.2,0,.15);{const o=add(G,new T.BoxGeometry(.016,.004,.10),stl,.24,.008,.33);o.rotation.y=.7;const h=add(o,new T.TorusGeometry(.013,.004,8,20),stl,0,0,-.058);h.rotation.x=Math.PI/2}
   const so=std({color:0x2a1416,roughness:.8});const shape=new T.Shape();shape.absellipse(0,0,.048,.125,0,6.283);const sg=new T.ExtrudeGeometry(shape,{depth:.016,bevelEnabled:true,bevelSize:.004,bevelThickness:.004,bevelSegments:2}).rotateX(-Math.PI/2);
   [[-.62,.42,.3],[-.44,.52,-.35]].forEach(([x,z,r])=>{const f=add(G,sg,so,x,.02,z);f.rotation.y=r;const s=add(f,new T.TorusGeometry(.036,.006,6,16,Math.PI),red2,0,.016,-.045);s.rotation.x=-.5})}
@@ -489,7 +563,7 @@ const boat=new T.Group();{ boat.position.set(narrow?21:88,0,-160);boat.userData.
 
 // ---------- dune grass close to the lens, for depth ----------
 { const n=small?700:1500,b=new T.PlaneGeometry(1,1,1,6).translate(0,.5,0),I=new T.InstancedBufferGeometry();I.index=b.index;I.attributes.position=b.attributes.position;
-  const a=new Float32Array(n*4),c=new Float32Array(n*4);const cl=narrow?[[-1.9,11],[2,11.2],[4.7,5.2],[-5.1,4.5]]:[[-6.9,6.7],[-5.0,8.6],[-7.3,5.6],[7.0,8.6],[7.6,2.9],[8.5,1.6],[6.9,4.0],[-7.2,3.0],[11.4,1.2],[-7.9,2.0]];
+  const a=new Float32Array(n*4),c=new Float32Array(n*4);const cl=narrow?[[-1.9,12.45],[2,12.3],[4.7,5.2],[-5.1,4.5]]:[[-6.9,6.7],[-5.0,8.6],[-7.3,5.6],[7.0,8.6],[7.6,2.9],[8.5,1.6],[6.9,4.0],[-7.2,3.0],[11.4,1.2],[-7.9,2.0]];
   for(let i=0;i<n;i++){const k=cl[i%cl.length],r=Math.pow(rnd(),.8)*.62,t=rnd()*6.283;a.set([k[0]+Math.cos(t)*r*1.4,k[1]+Math.sin(t)*r,.5+rnd()*.85*(1-r*.6),rnd()*6.283],i*4);c.set([.25+rnd()*.75,rnd(),rnd()*6.283,.0045+rnd()*.005],i*4)}
   const gy=new Float32Array(n);for(let i=0;i<n;i++)gy[i]=duneY(a[i*4],a[i*4+1])-.01;I.setAttribute('gy',new T.InstancedBufferAttribute(gy,1));I.setAttribute('a',new T.InstancedBufferAttribute(a,4));I.setAttribute('c',new T.InstancedBufferAttribute(c,4));
   const m=new T.Mesh(I,new T.ShaderMaterial({side:T.DoubleSide,uniforms:{uT},vertexShader:`attribute vec4 a,c;attribute float gy;uniform float uT;varying vec2 k;void main(){float t=position.y,h=a.z;float w=c.x*.7+.14*sin(uT*1.7+a.x*1.3+c.z)+.05*sin(uT*4.+c.z*3.);vec2 d=vec2(cos(a.w),sin(a.w))*.6+vec2(.7,.25);vec3 p=vec3(a.x,gy,a.y)+vec3(d.x*w*t*t*h*.75,h*t*(1.-.28*w*t),d.y*w*t*t*h*.75);p+=vec3(sin(a.w),0.,-cos(a.w)*.3)*position.x*c.w*2.*(1.-t*.94);k=vec2(t,c.y);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,fragmentShader:`varying vec2 k;void main(){vec3 c=mix(vec3(.030,.012,.010),mix(vec3(.26,.085,.035),vec3(.44,.13,.05),k.y),k.x*k.x);gl_FragColor=vec4(c,1.);}`}));m.frustumCulled=false;land.add(m)}
@@ -529,13 +603,22 @@ let mx=0,my=0,ax=0,ay=0;if(!calm)addEventListener('pointermove',e=>{if(e.pointer
 // ---------- frame ----------
 const hero=$('hero'),orbEl=$('orb');let cur=null,curB=0,last=performance.now(),slow=0,frames=0,first=true;
 const look=V(0,0,0),deg=Math.PI/180;
+const nearEdge=V(),nearSpot=narrow?spotB:spotA;
 function place(p){
   const e=p*p*(3-2*p),pull=Math.min(2.05,Math.max(1,1.42/(W/H)))**(narrow?.92:1);
-  const th=(lerp(FROM.theta,TO.theta,e)+ay*1.6)*deg,ph=(lerp(FROM.phi,TO.phi,sm(0,.92,p))+ax*4)*deg,r=lerp(FROM.r,TO.r,e)*lerp(pull,1+(pull-1)*(narrow?.72:.45),e);
+  const th=(lerp(FROM.theta,TO.theta,e)+ay*1.6*(1-.72*e))*deg,ph=(lerp(FROM.phi,TO.phi,sm(0,.92,p))+ax*4*(1-.72*e))*deg,r=lerp(FROM.r,TO.r,e)*lerp(pull,1+(pull-1)*(narrow?.72:.45),e);
   look.set(...FROM.look).lerp(V(...TO.look),e);
   // orb axes -> world: z is up, y points from the sea to the viewer, x points left along the shore
   cam.position.set(look.x-r*Math.sin(th)*Math.cos(ph),look.y+r*Math.cos(th),look.z+r*Math.sin(th)*Math.sin(ph));cam.up.set(0,1,0);
-  cam.fov=lerp(FROM.fov,TO.fov,e);cam.updateProjectionMatrix();cam.lookAt(look);orb(th,ph,r);fin.uniforms.uE.value=lerp(1.12,.70,sm(.3,1,p));
+  cam.fov=lerp(FROM.fov,TO.fov,e);cam.updateProjectionMatrix();
+  look.x+=narrow?lerp(1.68,.23,e):.45*e;
+  cam.lookAt(look);
+  // As the orbit descends, keep the nearer sunbather above the bottom edge.
+  cam.updateMatrixWorld();
+  nearEdge.set(nearSpot.x,.6,nearSpot.z+(narrow?.68:.36)).applyMatrix4(cam.matrixWorldInverse);
+  const pitch=Math.atan2(-nearEdge.y,-nearEdge.z)-Math.atan(.83*Math.tan(cam.fov*deg/2));
+  cam.rotateX(-Math.max(narrow?.032*e:0,pitch));
+  orb(th,ph,r);fin.uniforms.uE.value=lerp(1.12,.70,sm(.3,1,p));
 }
 // camera stops inside the cabin: [x, height above desk, z] -> looks at [x, height, z]; w is the paper width that must fit on narrow screens
 const STOPS=[narrow?{p:[-.12,.80,.44],l:[.10,.28,-1.5],f:68}:{p:[-.42,.70,.42],l:[.30,.47,-1.5],f:62},{p:[0,.66,-.30],l:[0,.0,-1.02],f:50,w:.50},narrow?{p:[-.375,.215,-.590],l:[-.380,.016,-.735],f:42,w:.185}:{p:[-.392,.225,-.560],l:[-.398,.016,-.695],f:42,w:.17},{p:[-.1785,.20,-.90],l:[-.1785,.012,DZ-.040],f:40,w:.115},{p:[-.125,.385,-.875],l:[-.125,.01,DZ],f:42,w:.226},{p:[.125,.385,-.875],l:[.125,.01,DZ],f:42,w:.226},{p:[0,.60,-.50],l:[0,.06,-1.02],f:46,w:.50}];
@@ -573,7 +656,6 @@ function frame(now){
     if(guardFig&&!calm){guardFig.rotation.z=.008*Math.sin(uT.value*.55);guardFig.rotation.y=2.35+.16*Math.sin(uT.value*.21)}
   if(curD>0){deskLamp.userData.update(dt);inside(curF);crackle(now)}else place(cur);const t=uT.value;boat.position.y=.10+.13*Math.sin(t*.9)+.06*Math.sin(t*1.7+1);boat.rotation.set(.045*Math.sin(t*.8+.6),boat.userData.y+.05*Math.sin(t*.13),.035*Math.sin(t*1.05));
     play(t,dt);
-    const c=(t*.38)%2,b=c<1?c:2-c,p0=teenAt[0],p1=teenAt[1];ball.position.set(lerp(p0.x+.1,p1.x-.1,b),1.22+3.9*b*(1-b),lerp(p0.z,p1.z,b));ball.rotation.set(t*2,t*1.3,0);
     if(first){sun.shadow.autoUpdate=false;sun.shadow.needsUpdate=true}
     R.setRenderTarget(rt);R.render(S,cam);bloom.render(R,null,rt,dt,false);
   }

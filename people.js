@@ -23,6 +23,73 @@ export function finer(g){
   for(let i=0,o=0;i<ix.length;i+=3){const a=ix[i],b=ix[i+1],d=ix[i+2],x=m(a,b),y=m(b,d),z=m(d,a);out.set([a,x,z,x,b,y,z,y,d,x,y,z],o);o+=12}
   const j=(A,e,C)=>{const r=new C(A.length+e.length);r.set(A);r.set(e,A.length);return r},h=new T.BufferGeometry();
   h.setAttribute('position',new T.BufferAttribute(j(P,p,Float32Array),3));h.setAttribute('normal',new T.BufferAttribute(j(N,n,Int8Array),3,true));h.setAttribute('uv',new T.BufferAttribute(j(U,u,Uint16Array),2,true));h.setIndex(new T.BufferAttribute(out,1));return h}
+// The suits share the body mesh. Work in each posed torso's local frame
+// so the fabric, highlights and silhouette all follow the same contour.
+export function fitSunbather(g,reading){
+  const p=g.attributes.position,n=g.attributes.normal,changed=[];
+  const offset=(x,y,z)=>{
+    const along=reading?.76*(y-.18)+.65*(z-.409):z+.344;
+    const depth=reading?-.65*(y-.18)+.76*(z-.409):y-.21;
+    if(depth<-.085||depth>.065||Math.abs(along)>.12)return 0;
+    const axial=along/(reading?.115:.09);
+    const cup=side=>Math.max(0,1-((x-side*.062)/.084)**2-axial**2)**2;
+    return (reading?.050:.017)*(cup(1)+cup(-1))*T.MathUtils.smoothstep(depth,-.085,-.034);
+  };
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    if(Math.abs(x)>.25||z<-.6||z>.57)continue;
+    const d=offset(x,y,z);
+    // Pull in the stretched fold between the raised arm and ribs.
+    const tuck=reading?0:.032*Math.max(0,1-((x+.17)/.082)**2-((y-.112)/.092)**2-((z+.397)/.079)**2)**2;
+    if(!d&&!tuck)continue;
+    changed.push(i);
+    p.setXYZ(i,x+tuck,y+(reading?-.78:1)*d,z+(reading?.7:0)*d);
+  }
+  // Rebuild just the affected normals, preserving the original UV seam shading elsewhere.
+  g.deleteAttribute('normal');
+  g.computeVertexNormals();
+  const normal=new T.Vector3();
+  for(const i of changed){
+    normal.fromBufferAttribute(g.attributes.normal,i);
+    n.setXYZ(i,normal.x,normal.y,normal.z);
+  }
+  g.setAttribute('normal',n);
+}
+
+// Cut the red top in torso space. This avoids the jagged baked-in outline
+// and hard triangular shadow at the UV seam under the raised arm.
+const redTop=`
+  if(vO.z<-.20 && vO.z>-.545 && abs(vO.x)<.183){
+    float x=abs(vO.x), z=vO.z;
+    float front=smoothstep(.11,.19,vO.y);
+    float strapX=.091+.015*smoothstep(.39,.50,-z);
+    float strap=.008-abs(x-strapX);
+    float scoop=.355+.066*smoothstep(.0,.098,x);
+    float side=.332+.09*(1.-smoothstep(.087,.141,x));
+    float neckline=mix(.331,min(scoop,side),front);
+    float band=min(z+neckline,-.272-z-.008*front);
+    float edge=max(band,min(strap,-.32-z));
+    float aa=max(.0005,.55*fwidth(edge));
+    float fabric=smoothstep(-aa,aa,edge);
+    float trim=1.-smoothstep(.001,.002+aa,abs(edge-.004));
+    vec3 base=vec3(.56,.257,.135);
+    vec3 red=mix(vec3(.68,.009,.023),vec3(.95,.068,.046),trim);
+    a=mix(base,red,fabric);
+    clothK=fabric;
+  }
+`;
+
+// Keep the loose ends on the towel behind her head, clear of her raised arm.
+export function layHair(g){
+  const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const z=p.getZ(i),k=T.MathUtils.smoothstep(z,-.57,-.07);
+    p.setXYZ(i,p.getX(i)*(1-.55*k),p.getY(i),z-.28*k);
+  }
+  g.deleteAttribute('normal');
+  g.computeVertexNormals();
+}
+
 // o: map, uT, chest [x,y,z], kick (feet sway), sand (grains near the towel), print (canvas texture across the back)
 export function skin(o){
   const m=new T.MeshPhysicalMaterial({map:o.map,roughness:.5,sheen:.3,sheenColor:new T.Color(.55,.2,.12),sheenRoughness:.55});
@@ -33,6 +100,7 @@ export function skin(o){
     s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\n'+N3+'varying float vCav;varying vec3 vO,vNo;uniform sampler2D uPrint;float clothK,mot,fine,weft;')
      .replace('#include <map_fragment>',`#include <map_fragment>
       {vec3 a=diffuseColor.rgb;float q=a.g/max(a.r,.004);clothK=max(1.-smoothstep(.05,.13,q),smoothstep(.62,.74,q));
+       ${o.redTop?redTop:''}
        mot=n3(vO*26.)*.6+n3(vO*71.)*.4;fine=n3(vO*520.);float px=length(fwidth(vO));float near=1.-smoothstep(.0012,.006,px);
        vec3 sk=a*mix(vec3(.86,.80,.76),vec3(1.10,1.13,1.10),mot);sk*=1.+(fine-.5)*.16*near;sk*=1.-.30*smoothstep(.76,.86,n3(vO*210.))*near*step(.25,a.r);
        float wr=1.-smoothstep(.0003,.0011,px),kn=1.-smoothstep(.0012,.0045,px);vec2 th=vec2(vO.x+vO.z,vO.y+vO.z*.35);vec2 tw=sin(th*4800.);weft=mix(tw.x,tw.y,step(0.,tw.x*tw.y))*wr*.6+sin(th.y*1150.+.8*sin(th.x*1150.))*kn*.4;
@@ -52,8 +120,10 @@ export function skin(o){
        {float nl=dot(normal,directionalLights[0].direction),sc=smoothstep(-.42,.02,nl)*(1.-smoothstep(.02,.5,nl)),th=pow(1.-abs(dot(normal,normalize(vViewPosition))),3.);
        reflectedLight.directDiffuse+=directionalLights[0].color*diffuseColor.rgb*vec3(.120,.034,.018)*sc*(.45+th)*(1.-clothK)*clamp(vCav,0.,1.);}
       #endif
+      ${o.sand?`// Warm reflected light from the dry sand fills the sun-facing silhouettes.
+      reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.26,.145,.092)*mix(.55,1.,vNo.y*.5+.5)*vCav;`:''}
       reflectedLight.indirectDiffuse*=mix(.45,1.,clamp(vCav,0.,1.));reflectedLight.indirectSpecular*=mix(.3,1.,clamp(vCav,0.,1.));`)};
-  m.customProgramCacheKey=()=>'skin'+[!!o.kick,!!o.sand,!!o.print,!!o.loose,o.tag||''];return m}
+  m.customProgramCacheKey=()=>'skin'+[!!o.kick,!!o.redTop,!!o.sand,!!o.print,!!o.loose,o.tag||''];return m}
 export function hair(map){
   const m=new T.MeshStandardMaterial({map,side:T.DoubleSide,alphaTest:.22,alphaToCoverage:true,roughness:.62});
   m.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
