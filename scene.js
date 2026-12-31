@@ -5,7 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {NOISE,SKY,FULL,LAYERS,WAVE} from './glsl.js';
 import {tick,orb} from './page.js';
 const pour={set(v){const b=document.getElementById('bar');if(b)b.style.transform=`scaleX(${Math.min(1,v)})`},done(){pour.set(1);const l=document.getElementById('load');if(l){l.classList.add('off');setTimeout(()=>l.remove(),900)}}};
-import {creases,finer,fitSunbather,layHair,skin,hair} from './people.js';
+import {creases,finer,fitSunbather,beachPillow,restHand,layHair,looseHair,skin,hair} from './people.js';
 import {buildRadio,radioSound} from './radio.js';
 import {fonts,pageOne,pageTwo} from './dossier.js';
 
@@ -191,9 +191,11 @@ const black=phys({color:0x0b0708,roughness:.08,clearcoat:1});
 const LOOK={A:{chest:[.02,.16,-.38],sand:1,redTop:true},B:{chest:[0,.25,.36],sand:1,kick:1},guard:{chest:[0,.46,.06],loose:1}};for(const t of['t1','t2','t3','t4'])LOOK[t]={chest:[0,.45,.06],loose:1,tag:'swim'};
 {const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,512,512);g.fillStyle='#fff';g.textAlign='center';g.font='900 150px "Big Shoulders Display",Impact,sans-serif';g.fillText('GUARD',256,190);g.font='800 54px "Big Shoulders Display",Impact,sans-serif';g.fillText('TOWER 17',256,262);g.fillRect(196,300,120,34);g.fillRect(239,257+20,34,80);
  g.globalCompositeOperation='multiply';for(let i=0;i<2600;i++){g.fillStyle=`rgba(0,0,0,${rnd()*.5})`;g.fillRect(rnd()*512,rnd()*512,1+rnd()*5,1+rnd()*2)}LOOK.guard.print=new T.CanvasTexture(c)}
+const armW=new T.BufferAttribute(new Int8Array(Uint8Array.from(atob(A.arms.w),c=>c.charCodeAt(0)).buffer),2,true);
 const person=(n,sheen)=>{const f=A.figs[n],G=new T.Group(),o=LOOK[n];
   if(o){
     let b=geo(f.body);
+    if(n==='A')restHand(b,armW);
     if(!small&&!o.tag)b=finer(b);
     if(n==='A'||n==='B')fitSunbather(b,n==='B');
     creases(b);
@@ -235,6 +237,12 @@ async function towel(spot,cols,fig){
   const W=1.12,H=2.14,ao=await im(fig.ao),t=document.createElement('canvas');t.width=t.height=160;const q=t.getContext('2d');q.drawImage(ao,0,0);
   const d=q.getImageData(0,0,160,160);for(let i=0;i<d.data.length;i+=4){d.data[i+3]=d.data[i]*.82;d.data[i]=26;d.data[i+1]=6;d.data[i+2]=8}q.putImageData(d,0,0);
   g.drawImage(t,w/2-1.25/W*w,h/2-1.25/H*h,2.5/W*w,2.5/H*h);
+  if(spot===spotA){
+    // Soft contact shadow for the cushion, baked into the towel with the figure.
+    g.save();g.translate((.5+.018/W)*w,(.5-.71/H)*h);
+    g.filter='blur('+w*.017+'px)';g.fillStyle='rgba(39,11,7,.46)';
+    g.beginPath();g.roundRect(-.2*w/W,-.139*h/H,.40*w/W,.278*h/H,.046*w/W);g.fill();g.restore();
+  }
   const map=new T.CanvasTexture(c),bump=new T.CanvasTexture(b);map.colorSpace=T.SRGBColorSpace;map.anisotropy=bump.anisotropy=8;
   const o=spot.x*3.1,at=(x,z)=>{const e=Math.max(Math.abs(x)/(W/2),Math.abs(z)/(H/2)),lie=1-sm(.25,.75,Math.abs(x)/(W/2));   // pressed flat under the body, rumpled toward the edges
     const f=(1-.7*lie)*(.007*Math.sin(x*9+z*4+Math.sin(z*7+o)*1.2)*Math.sin(z*5.3+x*3)+.009*Math.max(0,Math.sin(x*15+z*6.5+o+1.6*Math.sin(z*3.1)))**3+.006*Math.max(0,Math.sin(z*17-x*8+o*2))**4);
@@ -248,6 +256,7 @@ async function towel(spot,cols,fig){
 const gA=await towel(spotA,['#e9dcc8',['#a3202a',.05,[.10,.18,.82,.90]],['#2b2a36',.012,[.14,.86]]],A.figs.A);
 const gB=await towel(spotB,['#a8351f',['#efe0c6',.035,[.08,.16,.24,.76,.84,.92]],['#d99a3c',.10,[.5]]],A.figs.B);
 const pA=person('A'),pB=person('B');
+pA.add(beachPillow(small),looseHair(small));
 // long box braids: every braid was settled as a rope over her shoulders, then plaited here from three turning strands
 {const B=A.figs.B.braids,q=new Int16Array(Uint8Array.from(atob(B.p),c=>c.charCodeAt(0)).buffer),S0=small?66:132,E=small?5:7,nv=S0*E,P=new Float32Array(B.n*nv*3),Nn=new Float32Array(B.n*nv*3),I=[],u=V(0,0,0),w=V(0,0,0);
  for(let b=0;b<B.n;b++){const c=new T.CatmullRomCurve3(Array.from({length:B.k},(_,k)=>{const o=(b*B.k+k)*3;return V(q[o]/5000,q[o+1]/5000,q[o+2]/5000)})),r0=.0050+rnd()*.0012,f=rnd()*6,L=c.getLength(),tw=L/.0125*Math.PI;let up=V(1,.2,.1);
@@ -263,7 +272,6 @@ pA.position.y=pB.position.y=.012;gA.add(pA);gB.add(pB);shades(pA,A.figs.A);shade
   for(const s of[1,-1]){const g=new T.PlaneGeometry(.14,.21,12,1).rotateX(-Math.PI/2),a=g.attributes.position;for(let i=0;i<a.count;i++){const u=a.getX(i)/.14+.5;a.setY(i,.018*Math.sin(u*2.6)*(1-u*.4)+.012)}g.computeVertexNormals();
     const p=add(b,g,pg,s*.07);if(s<0)p.scale.x=-1;add(b,new T.BoxGeometry(.146,.004,.22),cv,s*.073,.004)}gB.add(b)}
 // swimmers have working shoulders and elbows: every arm turns about its own joints in the vertex shader
-const armW=new T.BufferAttribute(new Int8Array(Uint8Array.from(atob(A.arms.w),c=>c.charCodeAt(0)).buffer),2,true);
 const teens=['t1','t2','t3','t4'].map((n,i)=>{const G=person(n,1),J=A.arms[n].map(p=>V(...p)),ax=o=>J[o+1].clone().sub(J[o]).cross(J[o+2].clone().sub(J[o+1])).normalize();
   const u={uK:{value:new T.Vector3()},uL:{value:new T.Vector3()},uR3:{value:new T.Vector3()},uJ:{value:[J[0],J[1],ax(0),J[3],J[4],ax(3)]}};
   G.position.copy(teenAt[i]);G.rotation.order='YXZ';G.userData={yaw:[1.5,-1.25,-1.9,.35][i],home:teenAt[i].clone(),u,px:teenAt[i].x};

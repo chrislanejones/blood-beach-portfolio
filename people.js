@@ -79,17 +79,133 @@ const redTop=`
   }
 `;
 
-// Keep the loose ends on the towel behind her head, clear of her raised arm.
+// All measurements below are in the reclining figure's local space.
+// The top of the towel is about 12 mm above the figure origin.
+const cushion={x:.018,z:-.71,w:.216,d:.153};
+const smooth=(lo,hi,x)=>T.MathUtils.smoothstep(x,lo,hi);
+function pillowSurface(x,z){
+  const u=(x-cushion.x)/cushion.w,v=(z-cushion.z)/cushion.d;
+  const edge=Math.max(0,1-u*u)*Math.max(0,1-v*v);
+  const hollow=Math.exp(-((x/.086)**2+((z+.676)/.097)**2));
+  const hand=Math.exp(-(((x+.12)/.066)**2+((z+.762)/.064)**2));
+  const crease=.0018*Math.sin(31*u+3*v+Math.sin(u*21))*Math.abs(v)**5+.001*Math.sin(21*v-3*u)*Math.abs(u)**6;
+  return .045+.058*Math.sqrt(edge)-.042*hollow-.015*hand+crease;
+}
+
+// A small stuffed beach cushion with pinched corners, woven stripes and a welt.
+export function beachPillow(small){
+  const group=new T.Group(),{x,z,w,d}=cushion;
+  const point=(u,v,top)=>{
+    const px=x+w*u*(1-.075*v**8),pz=z+d*v*(1-.10*u**8);
+    const rim=Math.max(Math.abs(u),Math.abs(v));
+    const seam=.045-.009*(u*v)**2+.0016*Math.sin(9*u+6*v);
+    const y=top?pillowSurface(px,pz):.009;
+    return new T.Vector3(px,T.MathUtils.lerp(y,seam,smooth(top?.87:.70,1,rim)),pz);
+  };
+  const fabric=new T.MeshPhysicalMaterial({vertexColors:true,roughness:.95,sheen:.4,sheenColor:0xfaebd6});
+  const linen=new T.Color(0xfff0d5),stripe=new T.Color(0x326673),color=new T.Color();
+  for(const top of [true,false]){
+    const g=new T.PlaneGeometry(2,2,small?54:78,small?22:36),p=g.attributes.position;
+    const colors=new T.BufferAttribute(new Float32Array(p.count*3),3);
+    for(let i=0;i<p.count;i++){
+      const u=p.getX(i),v=p.getY(i)*(top?-1:1),q=point(u,v,top);
+      p.setXYZ(i,q.x,q.y,q.z);
+      const a=Math.abs(u),band=Math.max(1-smooth(.037,.05,Math.abs(a-.74)),1-smooth(.007,.022,Math.abs(a-.835)));
+      const shade=top?1-.66*Math.exp(-((q.x/.115)**2+((q.z+.665)/.11)**2))
+        -.25*Math.exp(-(((q.x+.128)/.066)**2+((q.z+.758)/.052)**2)):.76;
+      color.copy(linen).lerp(stripe,band).multiplyScalar(shade);
+      colors.setXYZ(i,color.r,color.g,color.b);
+    }
+    g.setAttribute('color',colors);g.computeVertexNormals();
+    group.add(new T.Mesh(g,fabric));
+  }
+  const rim=[];
+  for(let side=0;side<4;side++)for(let i=0;i<32;i++){
+    const t=i/16-1;
+    rim.push(point(...[[t,-1],[1,t],[-t,1],[-1,-t]][side],true));
+  }
+  group.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(rim,true),160,.0023,6,true),
+    new T.MeshStandardMaterial({color:0x37616b,roughness:.9})));
+
+  group.children.forEach(m=>{m.castShadow=m.receiveShadow=true});
+  return group;
+}
+
+// Rest the hand on the compressed edge, blending the lift back to the elbow.
+export function restHand(g,weights){
+  const p=g.attributes.position;
+  for(let i=0;i<p.count;i++){
+    if(weights.getX(i)>-.98)continue;
+    const k=smooth(.58,.748,-p.getZ(i));
+    p.setXYZ(i,p.getX(i)-.018*k,p.getY(i)+.0335*k,p.getZ(i));
+  }
+}
+
+// Fold the underside into the hollow in the pillow, leaving the hairline fixed.
 export function layHair(g){
   const p=g.attributes.position;
   for(let i=0;i<p.count;i++){
-    const z=p.getZ(i),k=T.MathUtils.smoothstep(z,-.57,-.07);
-    p.setXYZ(i,p.getX(i)*(1-.55*k),p.getY(i),z-.28*k);
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const tuck=smooth(-.66,-.485,z)*(1-smooth(.082,.179,y));
+    const px=x*(1-.59*tuck),pz=T.MathUtils.lerp(z,-.616,tuck);
+    const bed=pillowSurface(px,pz);
+    p.setXYZ(i,px,Math.max(y,bed-.003)+tuck*(.006-.40*y),pz);
   }
   g.deleteAttribute('normal');
   g.computeVertexNormals();
+  // Blend the normals of overlapping hair cards around the crown.
+  const n=g.attributes.normal,normal=new T.Vector3(),radial=new T.Vector3(),center=new T.Vector3(0,.165,-.672);
+  for(let i=0;i<p.count;i++){
+    radial.fromBufferAttribute(p,i).sub(center);
+    radial.z*=.67;
+    normal.fromBufferAttribute(n,i);
+    radial.normalize().multiplyScalar(Math.sign(normal.dot(radial)));
+    normal.lerp(radial,.82*smooth(.085,.18,p.getY(i))).normalize();
+    n.setXYZ(i,normal.x,normal.y,normal.z);
+  }
 }
 
+// A few tapered locks break up the straight edge of the original hair cards.
+// Batch the strands together and keep this variation independent of the scenery.
+export function looseHair(small){
+  const positions=[],colors=[],indices=[],steps=small?16:24,sides=4,count=small?20:42;
+  const v=(...a)=>new T.Vector3(...a);
+  for(const side of [-1,1])for(let i=0;i<count;i++){
+    const jitter=Math.sin(i*57.3),wave=Math.cos(i*1.57+side);
+    const t=(i+.4*jitter)/count,spread=.008*jitter,fan=.5+.5*Math.cos(17*t+side);
+    const lock=(x,y,z)=>v(side*x,y,z);
+    const onCloth=(x,z,h)=>lock(x,pillowSurface(side*x,z)+h,z);
+    const path=new T.CatmullRomCurve3([
+      lock(.025+.01*t,.245-.017*t,-.711-.042*t),
+      lock(.064+.003*jitter,.219-.04*t,-.676-.048*t),
+      lock(.085+.003*wave,.187-.04*t,-.63-.072*t),
+      lock(.089+.009*t,.145-.02*t+.003*jitter,-.591-.094*t+.003*wave),
+      lock(.092+.018*t+spread*.5,.115-.017*t+.004*wave,-.591-.103*t),
+      onCloth(.106+.016*t+spread*.5,-.605-.11*t,.012+.006*fan),
+      onCloth(.126+.013*t+spread,-.622-.096*t-.006*wave,.005+.003*fan),
+      onCloth(.139+.016*fan+spread,-.65-.082*t+.012*jitter-.02*fan,.0015)
+    ]);
+    const curve=path.getSpacedPoints(steps),frame=path.computeFrenetFrames(steps,false);
+    const color=new T.Color(0xc48a4c).lerp(new T.Color(0xf3c57b),.45+.32*Math.sin(i*2.7));
+    const start=positions.length/3;
+    for(let j=0;j<=steps;j++){
+      const r=(i%5===0?.00055:.0021+.00055*jitter)*(1-.97*smooth(.7+.09*wave,1,j/steps));
+      for(let k=0;k<sides;k++){
+        const a=k*2*Math.PI/sides,b=start+j*sides+k,c=start+j*sides+(k+1)%sides;
+        const q=curve[j].clone().addScaledVector(frame.normals[j],r*Math.cos(a)).addScaledVector(frame.binormals[j],r*Math.sin(a));
+        positions.push(q.x,q.y,q.z);colors.push(color.r,color.g,color.b);
+        if(j<steps)indices.push(b,c,b+sides,c,c+sides,b+sides);
+      }
+    }
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  g.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  g.setIndex(indices);g.computeVertexNormals();
+  const strands=new T.Mesh(g,new T.MeshStandardMaterial({vertexColors:true,roughness:.77}));
+  strands.castShadow=strands.receiveShadow=true;
+  return strands;
+}
 // o: map, uT, chest [x,y,z], kick (feet sway), sand (grains near the towel), print (canvas texture across the back)
 export function skin(o){
   const m=new T.MeshPhysicalMaterial({map:o.map,roughness:.5,sheen:.3,sheenColor:new T.Color(.55,.2,.12),sheenRoughness:.55});
