@@ -39,8 +39,8 @@ $('orb').innerHTML=`<defs><radialGradient id="g" cx=".38" cy=".3"><stop stop-col
 <text x="${C[0]+6}" y="14">z</text><text x="${C[0]+S*1.2+2}" y="${C[1]+15}">y</text><text x="${C[0]-S*.82}" y="${C[1]+S*.68}">x</text>
 <path id="oa" fill="none" stroke="#ffd9a0" stroke-width="2"/><path id="op" fill="none" stroke="#ffd9a0" stroke-width="2" stroke-opacity=".75"/>
 <path id="od" fill="none" stroke="#ffeee2" stroke-dasharray="3 3" stroke-opacity=".7"/><path id="ol" stroke="#ff4a22" stroke-width="2.500"/><circle id="oc" r="5" fill="#ff4a22" stroke="#ffeee2" stroke-width="1.500"/>
-<path id="rp" fill="none" d="M20.1 157.100A95 95 0 1 1 155.900 157.100"/><text id="ring"><textPath href="#rp" startOffset="50%" text-anchor="middle" textLength="392">SCROLL OR PRESS PGDN</textPath></text>
-<text class="v" id="ot" x="88" y="186" text-anchor="middle"></text><text class="v" id="of" x="88" y="205" text-anchor="middle"></text>`;
+<path id="rp" fill="none" d="M88 187A95 95 0 0 1 88 -3A95 95 0 0 1 88 187"/><text id="ring"><textPath href="#rp" startOffset="50%" text-anchor="middle" textLength="528">SCROLL\u2002OR PRESS\u2002PGDN</textPath></text><circle cx="88" cy="197" r="4.500" fill="#ff4a22"/>
+<text class="v" id="ot" x="88" y="230" text-anchor="middle"></text><text class="v" id="of" x="88" y="249" text-anchor="middle"></text>`;
 export function orb(theta,phi,r){
   const s=(i,v)=>$(i).setAttribute('d',v),R=.98,p=sph(R,theta,phi),f=sph(R*Math.sin(theta),Math.PI/2,phi);
   s('ol',`M${pr(0,0,0)}L${p}`);s('od',`M${p}L${f}L${pr(0,0,0)}`);
